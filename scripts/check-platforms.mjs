@@ -32,13 +32,7 @@ export async function checkPlatforms(page, click, capture) {
   await page.getByText(/1 items? skipped at import/).waitFor();
   await click("export");
   const dialog = page.getByRole("dialog");
-  for (const id of ["apple-music", "youtube-music", "deezer", "tidal"]) {
-    await dialog.locator("select").selectOption(id);
-    assert.equal(
-      await dialog.locator("a").getAttribute("href"),
-      "https://soundiiz.com/tutorial/import-excel-to-" + id,
-    );
-  }
+  assert.equal(await dialog.locator("a,select").count(), 0);
   await capture("export");
   const download = async (label) => {
     const event = page.waitForEvent("download");
@@ -72,13 +66,15 @@ export async function checkPlatforms(page, click, capture) {
     asFile("Playlist-videos.csv", "Video ID,Time Added\nabc12345678,2026"),
   );
   await page.getByText(/YouTube entry without track details/).waitFor();
-  await click("review");
+  await click(
+    (await page.locator('[data-act="guide"]').count()) ? "guide" : "review",
+  );
   assert.equal(
     await page.locator("a.primary").getAttribute("href"),
     "https://music.youtube.com/watch?v=abc12345678",
   );
   await click("reset");
   console.log(
-    "Apple XML, CSV, target instructions, selection, ZIP round-trip, downloads and Takeout links passed.",
+    "Apple XML, CSV, local export, selection, ZIP round-trip, downloads and Takeout links passed.",
   );
 }

@@ -7,7 +7,7 @@ revision=${1:?Pass the approved full main commit SHA}
 [[ $(git rev-parse HEAD) == "$revision" ]]
 [[ -z $(git status --porcelain) ]]
 [[ $(git ls-remote origin refs/heads/main | cut -f1) == "$revision" ]]
-npm run build:pages
+REQUIRE_WEB_CLIENT=1 npm run build:pages
 npm run test:pages
 [[ -z $(git status --porcelain) ]]
 [[ $(git rev-parse HEAD) == "$revision" ]]

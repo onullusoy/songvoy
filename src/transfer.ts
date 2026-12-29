@@ -14,6 +14,7 @@ export type Match = {
   undecided?: boolean;
 };
 export type Transfer = {
+  destination?: "apple" | "youtube";
   source: Collection[];
   excluded?: number[];
   quota?: string;
@@ -43,6 +44,7 @@ export type Destination = {
 };
 export function key(t: Track) {
   if (t.legacyKey) return t.legacyKey;
+  if (t.videoId) return "youtube:" + t.videoId;
   if (/^spotify:track:[A-Za-z0-9]+$/.test(t.uri || "")) return t.uri!;
   return JSON.stringify([
     t.uri || "",
@@ -137,7 +139,15 @@ export function migrate(job: Transfer) {
         t.artist,
         t.album || "",
       ]);
+      const previous = JSON.stringify([
+        t.uri || "",
+        t.title,
+        t.artist,
+        t.album || "",
+        t.durationMs || 0,
+      ]);
       if (job.matches[old]) t.legacyKey = old;
+      else if (t.videoId && job.matches[previous]) t.legacyKey = previous;
     }
 }
 export function isSkipped(job: Transfer, list: number, index: number) {
@@ -151,10 +161,13 @@ export function planned(job: Transfer, list: Collection) {
     .filter(Boolean);
   return list.liked ? [...new Set(videos)] : videos;
 }
+export class AccountMismatch extends Error {}
 export async function connect(job: Transfer, api: Destination) {
   const account = await api.account();
   if (job.account && job.account.id !== account.id)
-    throw Error("YouTube channel changed. Reconnect the original channel.");
+    throw new AccountMismatch(
+      "Destination account changed. Reconnect the original account.",
+    );
   job.account = account;
 }
 export class PlaylistMismatch extends Error {}
@@ -175,11 +188,11 @@ export async function run(
   save: () => Promise<void>,
   stop: () => boolean,
 ) {
-  if (!job.account) throw Error("Connect a YouTube channel first.");
+  if (!job.account) throw Error("Connect a destination account first.");
   if (job.rejected) throw Error("Resolve the rejected write first.");
   if (job.pending)
     throw Error(
-      "A previous write is unconfirmed. Check YouTube before continuing.",
+      "A previous write is unconfirmed. Check your destination before continuing.",
     );
   await connect(job, api);
   // Mark the next write durably. A connection loss must not silently duplicate it.

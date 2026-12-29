@@ -165,8 +165,10 @@ function usageView(job: Transfer, uses: Use[], i: number) {
   return `<details class="uses" data-details="uses-${i}"><summary>${count(total, "entry", "entries")} in ${count(uses.length, "collection")}</summary><p>One choice applies to every entry.</p><ul>${rows.join("")}</ul></details>`;
 }
 
-const listen = (c: Candidate) =>
-  `<a class="listen" href="https://www.youtube.com/watch?v=${encodeURIComponent(c.id)}" target="_blank" rel="noreferrer" aria-label="Open on YouTube: ${esc(c.title)} (new tab)">Open on YouTube <span aria-hidden="true">↗</span></a>`;
+const listen = (c: Candidate, apple: boolean) =>
+  apple
+    ? `<a class="listen" href="https://music.apple.com/song/${encodeURIComponent(c.id)}" target="_blank" rel="noreferrer">Open in Apple Music ↗</a>`
+    : `<a class="listen" href="https://www.youtube.com/watch?v=${encodeURIComponent(c.id)}" target="_blank" rel="noreferrer" aria-label="Open on YouTube: ${esc(c.title)} (new tab)">Open on YouTube <span aria-hidden="true">↗</span></a>`;
 
 function card(
   options: ReviewOptions,
@@ -176,6 +178,7 @@ function card(
   open: boolean,
 ) {
   const { job, all, locked, demo, busy } = options;
+  const apple = job.destination === "apple";
   const track = all[i],
     status = matchStatus(match),
     isLocked = locked.has(key(track)),
@@ -190,8 +193,7 @@ function card(
   let body = "";
   if (!match) body = "<small>This track has not been searched yet.</small>";
   else if (!match.choices.length)
-    body =
-      "<small>YouTube returned no recordings. This track will be left out.</small>";
+    body = "<small>No recordings found. This track will be left out.</small>";
   else {
     const choice = match.choices.find((c) => c.id === match.selected);
     const picks = match.choices
@@ -200,16 +202,17 @@ function card(
           `<option value="${esc(c.id)}" ${!match.undecided && match.selected === c.id ? "selected" : ""}>${many ? n + 1 + ". " : ""}${esc(c.title)} · ${esc(c.channel)}${c.durationMs ? " · " + clock(c.durationMs) : ""}</option>`,
       )
       .join("");
-    body = `<select aria-label="YouTube match for ${esc(track.title)} by ${esc(track.artist)}" data-match="${i}" ${busy || isLocked ? "disabled" : ""}>${match.undecided ? '<option value="?" disabled selected>Choose a match or skip</option>' : ""}<option value="" ${status === "skipped" ? "selected" : ""}>Skip this track</option>${picks}</select>`;
+    body = `<select aria-label="${apple ? "Apple Music" : "YouTube"} match for ${esc(track.title)} by ${esc(track.artist)}" data-match="${i}" ${busy || isLocked ? "disabled" : ""}>${match.undecided ? '<option value="?" disabled selected>Choose a match or skip</option>' : ""}<option value="" ${status === "skipped" ? "selected" : ""}>Skip this track</option>${picks}</select>`;
     if (isLocked)
       body +=
         "<small>Locked because a collection with this track has started transferring.</small>";
     if (choice)
-      body += factLine(compare(track, choice)) + (demo ? "" : listen(choice));
+      body +=
+        factLine(compare(track, choice)) + (demo ? "" : listen(choice, apple));
     if (many || !choice) {
       const rows = match.choices.map(
         (c) =>
-          `<li><bdi class="recording">${esc(c.title)}</bdi>${c === choice ? ' <span class="picked">Selected</span>' : ""}<small><bdi>${esc(c.channel)}</bdi>${c.durationMs ? " · " + clock(c.durationMs) : ""}</small>${factLine(compare(track, c))}${demo ? "" : listen(c)}</li>`,
+          `<li><bdi class="recording">${esc(c.title)}</bdi>${c === choice ? ' <span class="picked">Selected</span>' : ""}<small><bdi>${esc(c.channel)}</bdi>${c.durationMs ? " · " + clock(c.durationMs) : ""}</small>${factLine(compare(track, c))}${demo ? "" : listen(c, apple)}</li>`,
       );
       const unknown =
         !track.durationMs && match.choices.some((c) => c.durationMs)
