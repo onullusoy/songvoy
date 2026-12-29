@@ -1,0 +1,10 @@
+node_modules/
+dist/
+artifacts/
+.env*
+playwright-report/
+test-results/
+*.pem
+*.zip
+*.csv
+*.log
