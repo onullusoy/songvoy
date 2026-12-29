@@ -1,3 +1,4 @@
+import { checkPlatforms } from "./check-platforms.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -148,6 +149,7 @@ try {
     };
     await page.goto(worker.url().replace("background.js", "index.html"));
     await page.locator("#files").waitFor({ state: "attached" });
+    await checkPlatforms(page, click, screen);
     if (automatic) {
       await checkAutomatic(page, click, screen);
       assert.deepEqual(errors, []);

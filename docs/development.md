@@ -36,7 +36,7 @@ For an approved publication run `npm run publish:pages -- "$(git rev-parse HEAD)
 
 ## Distribution
 
-The default public artifact is the manual Chrome guide from `npm run build:github`. It reads a Spotify ZIP or JSON file locally. Keep the package independent of provider credentials, browser identity and host permissions. The stable guide and automatic beta use separate Chrome identities. The beta shares the registered Chrome ID with the connected development build. Use a separate profile if you already have that build loaded. Each profile and extension ID has its own progress.
+The default public artifact is the manual Chrome guide from `npm run build:github`. It reads [playlist files](platforms.md) and exports CSV or ZIP locally. Keep the package independent of provider credentials, browser identity and host permissions. The stable guide and automatic beta use separate Chrome identities. The beta shares the registered Chrome ID with the connected development build. Use a separate profile if you already have that build loaded. Each profile and extension ID has its own progress.
 
 Keep the four-step layout and the local sample. Preserve playlist order, repeated entries and separate opt-in for Liked Songs. A manual mark records the user's decision only. Never count it as a verified remote write. Keep search links user-initiated. Do not scrape tabs, reuse cookies or call undocumented APIs.
 

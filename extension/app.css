@@ -796,3 +796,18 @@ body:has(.inspector[open]) {
   margin-bottom: 6px;
   border-bottom: 1px solid var(--edge);
 }
+.platforms {
+  margin: 10px 0 16px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.exporter label {
+  display: block;
+  margin: 18px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.exporter select {
+  cursor: pointer;
+}

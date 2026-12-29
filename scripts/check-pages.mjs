@@ -1,3 +1,4 @@
+import { checkPlatforms } from "./check-platforms.mjs";
 import { chromium } from "playwright";
 import { mkdir, readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -73,6 +74,7 @@ try {
   assert.equal(response.status(), 200);
   await page.getByText("Web guide", { exact: true }).waitFor();
   await capture("start");
+  await checkPlatforms(page, click, capture);
   await click("demo");
   await click("review");
   await page.getByText(/Sample only/).waitFor();
@@ -90,13 +92,11 @@ try {
       }),
     ),
   });
-  await page
-    .locator("#files")
-    .setInputFiles({
-      name: "spotify.zip",
-      mimeType: "application/zip",
-      buffer: Buffer.from(zip),
-    });
+  await page.locator("#files").setInputFiles({
+    name: "spotify.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zip),
+  });
   await page.getByText("2 selected").waitFor();
   await page.locator("[role=status]").waitFor({ state: "hidden" });
   await page.locator('[data-list="1"]').uncheck();

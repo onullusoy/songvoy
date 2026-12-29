@@ -1,7 +1,7 @@
 import { included, isSkipped, key, type Transfer } from "./transfer.ts";
 import { musicSearch, type Guide } from "./guide.ts";
 
-function cell(text: string) {
+export function cell(text: string) {
   const safe = /^[\s\u0000-\u001f]*[=+@\-＝＋＠－]|^[\r\n\t]/u.test(text)
     ? "'" + text
     : text;
