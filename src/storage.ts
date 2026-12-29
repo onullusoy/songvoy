@@ -1,3 +1,4 @@
+// Retain the original database so existing transfers can resume after the rename.
 const db = new Promise<IDBDatabase>((resolve, reject) => {
   const req = indexedDB.open("tuneferry", 1);
   req.onupgradeneeded = () => req.result.createObjectStore("session");

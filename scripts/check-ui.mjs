@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import assert from "node:assert/strict";
 const dir = resolve("dist/extension");
-const profile = await mkdtemp(join(tmpdir(), "tuneferry-"));
+const profile = await mkdtemp(join(tmpdir(), "songvoy-"));
 const ctx = await chromium.launchPersistentContext(profile, {
   ...(process.env.CHROMIUM
     ? { executablePath: process.env.CHROMIUM }
@@ -312,7 +312,7 @@ try {
 // Exercise both OAuth providers in a separate build, without any real client IDs.
 execFileSync(process.execPath, ["scripts/build.mjs", "--fixture"]);
 const fixtureDir = resolve("artifacts/fixture/extension");
-const sandbox = await mkdtemp(join(tmpdir(), "tuneferry-mock-"));
+const sandbox = await mkdtemp(join(tmpdir(), "songvoy-mock-"));
 const session = await chromium.launchPersistentContext(sandbox, {
   ...(process.env.CHROMIUM
     ? { executablePath: process.env.CHROMIUM }
@@ -530,7 +530,7 @@ try {
     page.waitForEvent("download"),
     click("report"),
   ]);
-  assert.equal(file.suggestedFilename(), "tuneferry-report.csv");
+  assert.equal(file.suggestedFilename(), "songvoy-report.csv");
   await click("reset");
   await page.reload();
   await page.getByText("Connect Spotify").waitFor();

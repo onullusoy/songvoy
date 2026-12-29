@@ -1,19 +1,23 @@
-# TuneFerry implementation brief
+# SongVoy implementation brief
 
 **Switch platforms. Keep your music.**
 
-## Start here in the new chat
+## Current status
 
-Implement this plan in the existing **TuneFerry** repository. Begin with the Chrome extension and make direct Spotify import the primary path. Keep file import and the offline sample working. Continue through integration, verification and a private Git push. Deliver the working test package and a concise Turkish handoff. Keep the product interface and code in English.
+ZIP/JSON import is the primary workflow. Spotify Web API access is blocked for the current account. The direct import requirements below apply only to an authorized build. See README.md for the current distribution and TODO.md for open work.
 
-- Open `/home/onul-asus/projects/tuneferry` (resolves to `/home/onul-asus/Projects/tuneferry`). The private remote is [onullusoy/tuneferry](https://github.com/onullusoy/tuneferry), branch `main`. On another machine use the latest private checkout. The starting prototype is [c733a3f](https://github.com/onullusoy/tuneferry/commit/c733a3f). Preserve later changes.
+## Original implementation brief
+
+Implement this plan in the existing **SongVoy** repository. Begin with the Chrome extension. Keep file import and the offline sample working. Continue through integration, verification and a private Git push. Deliver the working test package and a concise Turkish handoff. Keep the product interface and code in English.
+
+- Open `/home/onul-asus/Projects/songvoy`. The private remote is [onullusoy/songvoy](https://github.com/onullusoy/songvoy), branch `main`. On another machine use the latest private checkout. The starting prototype is [c733a3f](https://github.com/onullusoy/songvoy/commit/c733a3f). Preserve later changes.
 - Read `AGENTS.md`, check Git status and the active work section of `TODO.md`, then read `README.md`. Follow the owner's workstation rules. Use the existing repository, toolchain and Google project. Keep `TODO.md` as the single task tracker.
-- This brief makes **TF-003** the first implementation priority. Build and verify the complete local flow even if provider registration or a live test is pending. State exactly which external steps remain.
+- This brief makes **SV-003** the first implementation priority. Build and verify the complete local flow even if provider registration or a live test is pending. State exactly which external steps remain.
 - The owner will decide when to publish. Keep GitHub private, keep Google in testing and leave the Chrome Web Store submission, billing and public release for separate approval.
 
 ## Product decisions
 
-A person changing music services should be able to move their own playlists and optionally their liked songs without requesting a data export, installing Python, creating a TuneFerry account or supplying API keys. Start with Spotify → YouTube Music. Copy playlist metadata and associations. Leave the source untouched. Never download or redistribute audio.
+A person changing music services should be able to move their own playlists and optionally their liked songs without requesting a data export, installing Python, creating a SongVoy account or supplying API keys. Start with Spotify → YouTube Music. Copy playlist metadata and associations. Leave the source untouched. Never download or redistribute audio.
 
 The owner chose **design A**. Retain the compact four-step boarding-pass layout, cream paper, navy typography, coral action, wave mark, dashed ticket divider, visible progress and dark theme in `extension/app.css`. Keep the slogan above. The extension opens a full tab. Support keyboard navigation and narrow screens. Keep one primary action per step. No paid plans, ads, analytics, hosted backend, owner server or runtime AI dependency.
 
@@ -32,7 +36,7 @@ The previous personal migration used a connected Spotify tool and a signed-in br
 
 ## Phase 1 — Connect Spotify
 
-1. **Check provider access first.** Determine whether a TuneFerry app already exists in Spotify for Developers. The owner previously approved Google test setup and a private repository. Confirm any still-unapproved Spotify registration, terms or account changes before making them. If configuration is unavailable, ship the local test build with a clear setup state and exercise the connected path with simulated accounts.
+1. **Check provider access first.** Determine whether a SongVoy app already exists in Spotify for Developers. The owner previously approved Google test setup and a private repository. Confirm any still-unapproved Spotify registration, terms or account changes before making them. If configuration is unavailable, ship the local test build with a clear setup state and exercise the connected path with simulated accounts.
 2. **Use the existing browser sign-in where Spotify allows it.** A user click on **Connect Spotify** starts [Authorization Code with PKCE](https://developer.spotify.com/personal/documentation/web-api/concepts/authorization-code-pkce-flow). Spotify handles sign-in and first-time permission. An active session may skip password entry. Never promise silent first access. Use [Chrome Identity](https://developer.chrome.com/docs/extensions/reference/api/identity) with `launchWebAuthFlow` and `getRedirectURL("spotify")`. Register the [exact callback](https://developer.spotify.com/personal/documentation/web-api/concepts/redirect_uri) for the loaded extension ID. Use S256, one-time state and verifier, validate the entire callback origin and path, and discard pending authorization data on success, cancellation or error.
 3. **Keep OAuth platform-specific.** Introduce a Spotify source adapter and inject the authorization function. Request only necessary read scopes, starting with `playlist-read-private` and `user-library-read`. Check the current endpoint requirements. Bundle only the public Spotify client ID, for example via `SPOTIFY_CLIENT_ID`. Allow only required provider origins. Keep tokens out of logs, exports and durable job records. Reauthorize safely after expiry. Reject an account change during a resumed import. Do not scrape tabs, read cookies or use undocumented endpoints.
 4. **Read the whole library across pages.** Load [the current profile](https://developer.spotify.com/personal/documentation/web-api/reference/get-current-users-profile) and [all playlists](https://developer.spotify.com/personal/documentation/web-api/reference/get-a-list-of-current-users-playlists). Distinguish owned lists using playlist owner ID and the user's corresponding Spotify ID. Use the documented account identifier for account continuity. Exclude followed, editorial and other people's lists from this first release. Fetch [playlist items](https://developer.spotify.com/personal/documentation/web-api/reference/get-playlists-items) for selected playlists and [saved tracks](https://developer.spotify.com/personal/documentation/web-api/reference/get-users-saved-tracks) only when selected. Keep source IDs, ordering and duplicates. Count unavailable, local, unsupported and malformed entries separately. Handle cancellation, partial pages, expired access and rate limiting with bounded retries respecting Retry-After.
@@ -40,7 +44,7 @@ The previous personal migration used a connected Spotify tool and a signed-in br
 
 ## Phase 2 — Useful transfers at real library sizes
 
-- Step 3 connects Google, displays the destination channel and explains what goes to YouTube before searches begin. Retain the existing Google Cloud project, displayed as TuneFerry with the original immutable ID `mixferry-app-261229`. YouTube Data API v3 was enabled with billing off. The Chrome OAuth client is in testing with one authorized account. The ignored local `.env.local` supplies `GOOGLE_CHROME_CLIENT_ID`. Check the extension ID against `extension/public-key.txt` and the registered OAuth client before changing either.
+- Step 3 connects Google, displays the destination channel and explains what goes to YouTube before searches begin. Retain the existing Google Cloud project, displayed as SongVoy with the original immutable ID `mixferry-app-261229`. YouTube Data API v3 was enabled with billing off. The Chrome OAuth client is in testing with one authorized account. The ignored local `.env.local` supplies `GOOGLE_CHROME_CLIENT_ID`. Check the extension ID against `extension/public-key.txt` and the registered OAuth client before changing either.
 - Separate a unique song lookup from the ordered occurrences in each list. Prefer stable Spotify track IDs. Preserve repeats in playlists and deduplicate ratings by YouTube video ID. Keep remix, live, acoustic and sped-up variants distinct. Use artist, title, version, album and duration when available. Rank candidates conservatively. Let users change or skip uncertain matches. Never silently accept the first result.
 - **Remove the all-searches-complete bottleneck.** Today `src/app.ts` searches in batches of 20 and blocks transfer until every selected track has been searched. Let the user transfer fully reviewed playlists while others wait. Persist decisions, quotas encountered, source identifiers, destination IDs and progress. Do not resume a write against a different channel or mutate completed lists when selections change. Preserve the order of pending lists. Show waiting, unmatched, skipped, rejected and completed counts separately.
 - Step 4 summarizes private playlists, skipped entries and the exact number of real YouTube likes. Require explicit approval before writing. Leave likes off by default. Keep the existing safeguards against duplicate writes after a lost response. Allow pause, resume, retry, skip and recovery of a previously created private playlist. Verify destination membership and order where supported. Distinguish an API success from confirmed YouTube Music visibility. Provide a local downloadable report with safely escaped CSV fields and links for unresolved items.
@@ -55,7 +59,7 @@ The [YouTube default quota](https://developers.google.com/youtube/data/determine
 
 Use synthetic fixtures for normal development. Keep all personal music exports, account identifiers, credentials and screenshots of real libraries out of Git. The new implementation should demonstrate the following.
 
-- A fresh install can start from OAuth, ZIP/JSON or a sample. A signed-in Spotify user can consent without handling credentials inside TuneFerry. Cancellation and missing configuration have clear recovery paths.
+- A fresh install can start from OAuth, ZIP/JSON or a sample. A signed-in Spotify user can consent without handling credentials inside SongVoy. Cancellation and missing configuration have clear recovery paths.
 - A simulated library with 65 owned playlists, 800 saved tracks and roughly 2,300 unique songs exercises pagination, duplicates, partial results, same-name playlists, Turkish characters and alternate versions. No network calls go to real accounts in automated tests.
 - A quota stop midway through the second playlist leaves the first transferable. Reloading preserves progress and selections. Test stale state, wrong account/channel, 401, 403, 429, network loss after a write, a rejected track and two open tabs. Confirm no write happens before approval.
 - Exercise the built extension at narrow and desktop widths in light and dark modes. Confirm the standalone web preview and file fallback still work. Run the affected checks from the repository root with Node.js 22.23+ and npm.
@@ -71,7 +75,7 @@ git diff --check
 
 If needed, set `CHROMIUM` to an installed extension-capable browser binary. For an authorized live pilot, use a small dedicated playlist, verify the Google channel, private visibility, order and YouTube Music appearance. Obtain separate explicit permission before testing real likes or deleting anything. Never repeat the owner's personal migration as a test.
 
-Update the existing README and TODO, record remaining blockers, commit and push to the private remote, and verify the remote revision. Return the commit, package location `dist/tuneferry.zip`, unpacked folder `dist/extension`, preview `dist/web`, and precise evidence for simulated versus live behavior.
+Update the existing README and TODO, record remaining blockers, commit and push to the private remote, and verify the remote revision. Return the commit, package location `dist/songvoy.zip`, unpacked folder `dist/extension`, preview `dist/web`, and precise evidence for simulated versus live behavior.
 
 ## Later releases
 

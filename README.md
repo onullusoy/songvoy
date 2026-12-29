@@ -1,13 +1,13 @@
-# TuneFerry
+# SongVoy
 
 **Switch platforms. Keep your music.**
 
-A private Chrome Manifest V3 pilot for copying your own Spotify playlists to YouTube. No audio downloads, hosted server, analytics, ads or TuneFerry account. Only [content YouTube recognizes as music](https://support.google.com/youtubemusic/answer/7205933) appears in YouTube Music.
+A private Chrome Manifest V3 pilot for copying your own Spotify playlists to YouTube. No audio downloads, hosted server, analytics, ads or SongVoy account. Only [content YouTube recognizes as music](https://support.google.com/youtubemusic/answer/7205933) appears in YouTube Music.
 
 ## Try it
 
-1. Extract `dist/tuneferry.zip` or use `dist/extension`. Open `chrome://extensions` in desktop Chrome, enable Developer mode and choose **Load unpacked**. Select the directory containing the manifest. The toolbar action opens a full tab.
-2. Request **Account data** in [Spotify privacy settings](https://www.spotify.com/account/privacy/). Use **Import files** to open the ZIP as delivered or select the playlist and library JSON files together. No Spotify Premium subscription or Spotify sign-in inside TuneFerry is required. **Try sample** simulates all steps offline.
+1. Extract `dist/songvoy.zip` or use `dist/extension`. Open `chrome://extensions` in desktop Chrome, enable Developer mode and choose **Load unpacked**. Select the directory containing the manifest. The toolbar action opens a full tab.
+2. Request **Account data** in [Spotify privacy settings](https://www.spotify.com/account/privacy/). Use **Import files** to open the ZIP as delivered or select the playlist and library JSON files together. No Spotify Premium subscription or Spotify sign-in inside SongVoy is required. **Try sample** simulates all steps offline.
 3. Choose only your own playlists. Liked Songs starts off and stays separate from Select all. Selecting it proposes actual YouTube likes.
 4. Choose **Review matches**, then **Connect Google**. Check the displayed channel and workload before searching. Search up to 20 unique songs per batch. Inspect suggested recordings. Choose a video or skip each uncertain result. Entries without results are reported separately.
 5. **Review transfer** includes fully reviewed lists. Check the new playlists, entries and likes. Approve the batch explicitly. All newly created playlists are private. Transfer ready lists while others wait, then continue review. Duplicate playlist entries retain their order. Ratings are deduplicated by video ID.
@@ -34,9 +34,9 @@ The UI tests use disposable profiles and fictional inputs. The connected flow us
 
 | Output | Use |
 | --- | --- |
-| `dist/extension/`, `dist/tuneferry.zip` | Unpacked Chrome pilot with the development public key |
+| `dist/extension/`, `dist/songvoy.zip` | Unpacked Chrome pilot with the development public key |
 | `dist/web/index.html` | Local file import and offline simulation only |
-| `dist/tuneferry-store.zip` | Draft upload with root manifest, icons and no development key |
+| `dist/songvoy-store.zip` | Draft upload with root manifest, icons and no development key |
 | `dist/store/` | Four 1280 × 800 screenshots, 440 × 280 promo, icon, listing, privacy HTML and CSS after UI and package checks |
 | `dist/SHA256SUMS` | Checksums for both ZIPs after package checks |
 
@@ -44,8 +44,8 @@ The UI tests use disposable profiles and fictional inputs. The connected flow us
 
 Set only public OAuth client identifiers in ignored `.env.local` before building. Never bundle secrets, refresh tokens, cookies, account exports or real-library screenshots. Missing configuration disables the corresponding integration and removes its hosts. Users never enter API keys.
 
-- **Spotify** — TuneFerry is registered on the Personal tier. The dashboard reports Web API access is blocked without Premium. Leave `SPOTIFY_CLIENT_ID` unset for the pilot and store draft. This excludes the Spotify authorization and API adapters and their host permissions. The registered unpacked callback is `https://bbblfhbmiagjhifglgckddiejejbkoge.chromiumapp.org/spotify`. In a build with an authorized Spotify client, [Chrome Identity](https://developer.chrome.com/docs/extensions/reference/api/identity) opens [Authorization Code with PKCE](https://developer.spotify.com/personal/documentation/web-api/concepts/authorization-code-pkce-flow). The [read scopes](https://developer.spotify.com/personal/documentation/web-api/concepts/scopes) are `playlist-read-private`, `playlist-read-collaborative` to include owned collaborative lists and `user-library-read` for optional saved songs. Saved tracks are fetched only on selection. A fresh grant after expiry must match the original immutable account ID. The [transfer policy](https://developer.spotify.com/personal/documentation/policy) limits use to personal data and the user's own playlists.
-- **Google** — Keep the existing TuneFerry project `mixferry-app-261229` in testing. YouTube Data API v3 must be enabled. Set `GOOGLE_CHROME_CLIENT_ID` to the Chrome OAuth client for the exact extension ID. The development public key fixes that ID at `bbblfhbmiagjhifglgckddiejejbkoge`. Add only authorized test users. The extension requests the YouTube force-ssl scope for playlist writes and optional ratings. The same access token is bound to the verified channel for a batch.
+- **Spotify** — SongVoy is registered on the Personal tier. The dashboard reports Web API access is blocked without Premium. Leave `SPOTIFY_CLIENT_ID` unset for the pilot and store draft. This excludes the Spotify authorization and API adapters and their host permissions. The registered unpacked callback is `https://bbblfhbmiagjhifglgckddiejejbkoge.chromiumapp.org/spotify`. In a build with an authorized Spotify client, [Chrome Identity](https://developer.chrome.com/docs/extensions/reference/api/identity) opens [Authorization Code with PKCE](https://developer.spotify.com/personal/documentation/web-api/concepts/authorization-code-pkce-flow). The [read scopes](https://developer.spotify.com/personal/documentation/web-api/concepts/scopes) are `playlist-read-private`, `playlist-read-collaborative` to include owned collaborative lists and `user-library-read` for optional saved songs. Saved tracks are fetched only on selection. A fresh grant after expiry must match the original immutable account ID. The [transfer policy](https://developer.spotify.com/personal/documentation/policy) limits use to personal data and the user's own playlists.
+- **Google** — Keep the existing SongVoy project `mixferry-app-261229` in testing. YouTube Data API v3 must be enabled. Set `GOOGLE_CHROME_CLIENT_ID` to the Chrome OAuth client for the exact extension ID. The development public key fixes that ID at `bbblfhbmiagjhifglgckddiejejbkoge`. Add only authorized test users. The extension requests the YouTube force-ssl scope for playlist writes and optional ratings. The same access token is bound to the verified channel for a batch.
 - **Capacity** — The project's daily limits are 100 search calls and 10,000 general units shared by all installations. [Each playlist creation, insertion and rating costs 50 units](https://developers.google.com/youtube/data/determine_quota_cost). Reads consume additional units. A cold library of 2,300 songs needs at least 23 daily search allocations. A quota error stops automatic work. Never use extra projects to bypass quotas.
 
 ## Privacy and release boundary

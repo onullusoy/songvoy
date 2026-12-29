@@ -1,4 +1,4 @@
-# TuneFerry
+# SongVoy
 
 **Category** · Tools
 **Language** · English
@@ -15,11 +15,11 @@ Bring your own playlists to YouTube in four steps.
 3. Connect Google, check your YouTube channel and review suggested videos. Change a match or skip it. Transfer ready playlists while the others wait.
 4. Check the number of playlists, entries and likes. Approve to create private playlists and apply the likes you selected.
 
-Your original library stays untouched. TuneFerry copies metadata and playlist entries. It never downloads audio. Only videos YouTube recognizes as music appear in YouTube Music.
+Your original library stays untouched. SongVoy copies metadata and playlist entries. It never downloads audio. Only videos YouTube recognizes as music appear in YouTube Music.
 
 Searches send song titles and artists to YouTube. Keep the tab open during transfer. If a quota limit interrupts your work, return to the same browser profile to continue. Download a CSV report to follow up on missing songs.
 
-TuneFerry is independent of Spotify and YouTube. This pilot requires access to the Google test project for YouTube features. The sample and file reader work without sign-in.
+SongVoy is independent of Spotify and YouTube. This pilot requires access to the Google test project for YouTube features. The sample and file reader work without sign-in.
 
 ## Single purpose
 
@@ -28,7 +28,7 @@ Copy a user's chosen music library metadata to reviewed private YouTube playlist
 ## Permission explanations
 
 - **identity** — Chrome obtains Google authorization for the selected channel.
-- **https://youtube.googleapis.com/** — Check the channel, find and inspect videos, create and verify private playlists, insert tracks and submit approved ratings. The YouTube force-ssl scope supports these writes. TuneFerry never deletes playlists or videos.
+- **https://youtube.googleapis.com/** — Check the channel, find and inspect videos, create and verify private playlists, insert tracks and submit approved ratings. The YouTube force-ssl scope supports these writes. SongVoy never deletes playlists or videos.
 - **Remote code** — None. All executable code ships in the extension. Provider responses are data.
 
 ## Dashboard data disclosures

@@ -95,7 +95,7 @@ function download() {
   a.href = URL.createObjectURL(
     new Blob(["\ufeff", report(state.job)], { type: "text/csv;charset=utf-8" }),
   );
-  a.download = "tuneferry-report.csv";
+  a.download = "songvoy-report.csv";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -403,7 +403,7 @@ function draw() {
   const main = [importView, chooseView, reviewView, transferView][
     state.step - 1
   ]();
-  app.innerHTML = `<article><header>${logo}TuneFerry<small>${state.demo ? "SAMPLE · " : ""}0${state.step} / 04</small></header>
+  app.innerHTML = `<article><header>${logo}SongVoy<small>${state.demo ? "SAMPLE · " : ""}0${state.step} / 04</small></header>
  <div class="progress">${[1, 2, 3, 4].map((n) => '<i class="' + (n <= state.step ? "lit" : "") + '"></i>').join("")}</div>
  ${warning ? '<p role="alert">' + esc(warning) + "</p>" : ""}
  ${state.job.quota && !warning ? '<p class="notice">' + esc(state.job.quota) + "</p>" : ""}
@@ -744,13 +744,14 @@ app.onclick = (e) => {
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
+// Keep the shared lock compatible with tabs opened before the rename.
 navigator.locks.request(
   "tuneferry-session",
   { ifAvailable: true },
   async (lock) => {
     if (!lock) {
       app.innerText =
-        "TuneFerry is already open. Close the other tab and reload.";
+        "SongVoy is already open. Close the other tab and reload.";
       return;
     }
     try {

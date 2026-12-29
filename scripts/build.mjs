@@ -52,12 +52,12 @@ const hosts = [
 const manifest = {
   manifest_version: 3,
   minimum_chrome_version: "120",
-  name: "TuneFerry",
+  name: "SongVoy",
   version: JSON.parse(await readFile("package.json", "utf8")).version,
   description:
     "Move your own Spotify playlists to private YouTube playlists. Review matches and choose whether to transfer likes.",
   icons,
-  action: { default_title: "Open TuneFerry", default_icon: icons },
+  action: { default_title: "Open SongVoy", default_icon: icons },
   background: { service_worker: "background.js" },
   ...(hosts.length
     ? {
@@ -104,8 +104,8 @@ if (!fixture) {
         { mtime: new Date(2020, 0, 1) },
       ),
     );
-  await pack("tuneferry.zip", { ...manifest, key });
-  await pack("tuneferry-store.zip", manifest);
+  await pack("songvoy.zip", { ...manifest, key });
+  await pack("songvoy-store.zip", manifest);
   await mkdir(root + "web", { recursive: true });
   await compile(root + "web/app.js", "");
   for (const file of [...pages, "fflate-license.txt"])

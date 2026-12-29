@@ -30,6 +30,8 @@ const archiveOnly = !store.host_permissions?.includes(
 );
 assert(key);
 assert.equal(store.manifest_version, 3);
+assert.equal(store.name, "SongVoy");
+assert.equal(store.action.default_title, "Open SongVoy");
 assert.equal(store.version, JSON.parse(await readFile("package.json")).version);
 assert(store.description.length <= 132);
 assert.deepEqual(
@@ -50,8 +52,8 @@ assert.equal(
 );
 const digest = [];
 for (const [name, manifest] of [
-  ["tuneferry.zip", local],
-  ["tuneferry-store.zip", store],
+  ["songvoy.zip", local],
+  ["songvoy-store.zip", store],
 ]) {
   const zip = await read(name);
   const entries = unzipSync(zip);
@@ -94,11 +96,11 @@ console.log(
 );
 
 // Load the exact upload archive under a different, Chromium-assigned identity.
-const temp = await mkdtemp(join(tmpdir(), "tuneferry-store-"));
+const temp = await mkdtemp(join(tmpdir(), "songvoy-store-"));
 try {
   const dir = join(temp, "extension");
   await mkdir(join(dir, "icons"), { recursive: true });
-  const entries = unzipSync(await read("tuneferry-store.zip"));
+  const entries = unzipSync(await read("songvoy-store.zip"));
   for (const name of files) await writeFile(join(dir, name), entries[name]);
   const ctx = await chromium.launchPersistentContext(join(temp, "profile"), {
     ...(process.env.CHROMIUM
