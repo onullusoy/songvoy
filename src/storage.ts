@@ -1,6 +1,7 @@
+declare const WEB_GUIDE: boolean;
 // Retain the original database so existing transfers can resume after the rename.
 const db = new Promise<IDBDatabase>((resolve, reject) => {
-  const req = indexedDB.open("tuneferry", 1);
+  const req = indexedDB.open(WEB_GUIDE ? "songvoy-web" : "tuneferry", 1);
   req.onupgradeneeded = () => req.result.createObjectStore("session");
   req.onsuccess = () => resolve(req.result);
   req.onerror = () => reject(req.error);

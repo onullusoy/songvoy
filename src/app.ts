@@ -72,6 +72,7 @@ let state = fresh(),
 const app = document.querySelector<HTMLElement>("#app")!;
 declare const GOOGLE_ENABLED: boolean;
 declare const GUIDE_ONLY: boolean;
+declare const WEB_GUIDE: boolean;
 declare const AUTOMATIC_PREVIEW: boolean;
 const ready = () =>
   GOOGLE_ENABLED &&
@@ -185,11 +186,13 @@ function preview(): Collection[] {
   }));
 }
 function importView() {
-  const mode = AUTOMATIC_PREVIEW
-    ? "<strong>Automatic beta</strong> · Only approved Google test accounts can connect. Review matches before SongVoy creates private playlists."
-    : ready()
-      ? "Review matches before SongVoy creates private playlists on your YouTube channel."
-      : "<strong>Manual guide</strong> · Search YouTube Music one track at a time. You add each song and SongVoy saves your place.";
+  const mode = WEB_GUIDE
+    ? "<strong>Web guide</strong> · Your file stays in this browser. You add songs in YouTube Music and SongVoy remembers your place."
+    : AUTOMATIC_PREVIEW
+      ? "<strong>Automatic beta</strong> · Only approved Google test accounts can connect. Review matches before SongVoy creates private playlists."
+      : ready()
+        ? "Review matches before SongVoy creates private playlists on your YouTube channel."
+        : "<strong>Manual guide</strong> · Search YouTube Music one track at a time. You add each song and SongVoy saves your place.";
   return `<div class="intro"><div class="records" aria-hidden="true">${sleeve(2)}${sleeve(1)}${sleeve(0)}</div>
   <h1>Move your playlists</h1>${route}</div>
   ${source ? "<p>Read your profile and your own playlists. Liked Songs are read only if you select them. Your Spotify library stays unchanged.</p>" + action("spotify", "Connect Spotify") : ""}
@@ -197,6 +200,7 @@ function importView() {
   <span class="primary">Import files${arrow}</span><small>Choose or drop your Spotify ZIP or JSON files</small></label>
   <p>${mode}</p>
   <details><summary>How do I get my files?</summary><p>Request <strong>Account data</strong> in <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify privacy settings ↗</a>. Import the ZIP as it arrives, or choose your playlist and library JSON files. No Premium needed.</p></details>
+  ${WEB_GUIDE ? '<details><summary>Can I transfer automatically?</summary><p>The <a href="https://github.com/onullusoy/songvoy#chrome-extensions" target="_blank" rel="noreferrer">automatic Chrome beta ↗</a> is available to approved Google testers. It uses separate storage. Start there before importing if you have access.</p></details>' : ""}
   ${ticket('<div class="tools">' + link("demo", "Try sample") + "<small>No sign-in needed</small></div>")}`;
 }
 function quantity(n: number, noun: string, plural = noun + "s") {
@@ -1050,30 +1054,34 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
 // Keep the shared lock compatible with tabs opened before the rename.
-navigator.locks.request(
-  "tuneferry-session",
-  { ifAvailable: true },
-  async (lock) => {
-    if (!lock) {
-      app.innerText =
-        "SongVoy is already open. Close the other tab and reload.";
-      return;
-    }
-    try {
-      state = (await restore()) || fresh();
-      migrate(state.job);
-      if (state.library) migrate({ ...state.job, source: state.library });
-      if (state.library && hasWrites()) {
-        state.chosen = state.job.source.map((_, i) => i);
-        delete state.library;
+if (WEB_GUIDE && (!navigator.locks || !globalThis.crypto?.subtle)) {
+  app.textContent =
+    "Open SongVoy in a recent browser with secure storage enabled.";
+} else
+  navigator.locks.request(
+    WEB_GUIDE ? "songvoy-web-session" : "tuneferry-session",
+    { ifAvailable: true },
+    async (lock) => {
+      if (!lock) {
+        app.innerText =
+          "SongVoy is already open. Close the other tab and reload.";
+        return;
       }
-      draw();
-    } catch {
-      app.innerText = "Local storage unavailable. Allow storage and reload.";
-      return;
-    }
-    await new Promise<void>((resolve) =>
-      window.addEventListener("pagehide", () => resolve(), { once: true }),
-    );
-  },
-);
+      try {
+        state = (await restore()) || fresh();
+        migrate(state.job);
+        if (state.library) migrate({ ...state.job, source: state.library });
+        if (state.library && hasWrites()) {
+          state.chosen = state.job.source.map((_, i) => i);
+          delete state.library;
+        }
+        draw();
+      } catch {
+        app.innerText = "Local storage unavailable. Allow storage and reload.";
+        return;
+      }
+      await new Promise<void>((resolve) =>
+        window.addEventListener("pagehide", () => resolve(), { once: true }),
+      );
+    },
+  );
