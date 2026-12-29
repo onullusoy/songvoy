@@ -8,5 +8,5 @@ The default branch is main at https://github.com/onullusoy/songvoy. There is no 
 - Use only documented provider endpoints. Never package private credentials or personal exports.
 - Use isolated fixtures for writes. Keep real likes opt-in and playlists private.
 - npm run typecheck and npm test cover the core. For UI work build first, then npm run test:ui.
-- For GitHub releases run npm run build:github and npm run test:github. Only distribute the manual package and its checksums.
+- For stable GitHub releases run npm run build:github and npm run test:github. For an approved automatic prerelease use npm run build:automatic and npm run test:automatic. Distribute only the matching ZIP and checksums.
 - See README.md for packaging, permissions and distribution boundaries.

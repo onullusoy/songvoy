@@ -62,6 +62,7 @@ const esc = (x: string) =>
     .replaceAll('"', "&quot;");
 declare const GOOGLE_ENABLED: boolean;
 declare const GUIDE_ONLY: boolean;
+declare const AUTOMATIC_PREVIEW: boolean;
 const ready = () =>
   GOOGLE_ENABLED &&
   !!globalThis.chrome?.runtime?.getManifest?.().oauth2?.client_id &&
@@ -178,7 +179,7 @@ function importView() {
   <label class="drop ${source ? "" : "file-first"}" id="drop"><input id="files" type="file" accept=".zip,.json" multiple ${busy ? "disabled" : ""}>
   <strong>Import files</strong><small>Choose or drop your ZIP or playlist and library JSON files</small></label>
   <p>Need your files? Request <strong>Account data</strong> in <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify privacy settings ↗</a>. When it arrives, import the ZIP without extracting it.</p>
-  <p>${ready() ? "Your archive and saved progress stay on this device." : "Open one search at a time and add songs yourself in YouTube Music. SongVoy keeps your place on this device."}</p>
+  <p>${AUTOMATIC_PREVIEW ? "Automatic beta · Only approved Google test accounts can connect. SongVoy matches your songs and adds them to private YouTube playlists after you approve." : ready() ? "Your archive and saved progress stay on this device." : "Open one search at a time and add songs yourself in YouTube Music. SongVoy keeps your place on this device."}</p>
   ${ticket('<div class="tools">' + link("demo", "Try sample") + "<small>No sign-in needed</small></div>")}`;
 }
 function quantity(n: number, noun: string, plural = noun + "s") {
@@ -200,7 +201,7 @@ function chooseView() {
  <div class="tools">${job.source.some((l, i) => !l.liked && !started(job, i)) ? link("all", allChosen() ? "Clear playlists" : "Select all") : ""}<small>${quantity(job.source.length, "collection")}</small></div>
  <div class="lists">${job.source.map((l, i) => `<label class="row"><input type="checkbox" data-list="${i}" ${chosen.includes(i) ? "checked" : ""} ${busy || started(job, i) ? "disabled" : ""}>${icon(i, l.liked)}<span>${esc(l.name)}${l.liked ? "<small>Optional YouTube likes</small>" : ""}</span><small>${started(job, i) ? "Locked" : (size(l) ?? "Opt in")}</small></label>`).join("")}</div>
  ${skipped ? "<p>" + skipped + " items skipped at import.</p>" : ""}
- ${ticket('<div class="tools"><span>' + picks.length + " selected</span><span>" + quantity(count, "track") + (picks.some((l) => l.liked && size(l) === undefined) ? " + likes" : "") + "</span></div>" + action("review", automatic ? "Review matches" : "Start guide", !picks.length) + (automatic && !state.demo && !hasWrites() && count ? link("guide", "Manual guide") : ""))}`;
+ ${ticket('<div class="tools"><span>' + picks.length + " selected</span><span>" + quantity(count, "track") + (picks.some((l) => l.liked && size(l) === undefined) ? " + likes" : "") + "</span></div>" + action("review", automatic ? (AUTOMATIC_PREVIEW && !state.demo ? "Automatic transfer" : "Review matches") : "Start guide", !picks.length) + (automatic && !state.demo && !hasWrites() && count ? link("guide", "Manual guide") : ""))}`;
 }
 function selectedLists() {
   return state.job.source.filter((_, i) => included(state.job, i));
@@ -324,6 +325,9 @@ function reviewView() {
     stats = summary();
   const searched = all.filter((t) => job.matches[key(t)]).length;
   const picked = all.filter((t) => job.matches[key(t)]?.selected).length;
+  const uncertain = all.filter(
+    (t) => job.matches[key(t)]?.undecided && !locked.has(key(t)),
+  ).length;
   const indexes = all
     .map((_, i) => i)
     .filter((i) => !filter || !job.matches[key(all[i])]?.selected);
@@ -345,8 +349,9 @@ function reviewView() {
  }
  ${
    authorized
-     ? `<div class="tools"><small>${searched} / ${all.length} searched</small>${searched < all.length && !busy ? (canProceed ? link : action)("search", "Search " + Math.min(20, all.length - searched)) : ""}</div>
+     ? `<div class="tools"><small>${searched} / ${all.length} searched</small>${searched < all.length && !busy ? (canProceed ? link : action)("search", searched ? "Resume search" : "Match all") : ""}</div>
  ${stats.counts}
+ ${uncertain && !busy ? `<div class="notice"><p>Choose recordings for ${quantity(uncertain, "uncertain match", "uncertain matches")} or skip them together. You can change these choices before transfer.</p>${link("skip-uncertain", "Skip uncertain")}</div>` : ""}
  ${canProceed ? action("confirm", "Review transfer") : ""}
  <div class="tools"><small>${picked} matched · ${stats.readyLists} ready</small>${link("report", "Download CSV")}</div>
  <label class="check"><input type="checkbox" id="filter" ${filter ? "checked" : ""}>Unmatched only</label>
@@ -702,10 +707,11 @@ app.onclick = (e) => {
         const api = await destination();
         await connect(job, api);
         delete job.quota;
-        for (const t of tracks()
-          .filter((t) => !job.matches[key(t)])
-          .slice(0, 20)) {
+        const remaining = tracks().filter((t) => !job.matches[key(t)]);
+        for (const [i, t] of remaining.entries()) {
           if (stop) break;
+          progress = "Matching " + (i + 1) + " of " + remaining.length;
+          draw();
           try {
             job.matches[key(t)] = suggest(t, await api.search(t));
           } catch (error) {
@@ -720,7 +726,18 @@ app.onclick = (e) => {
             throw error;
           }
           await persist();
-          draw();
+        }
+        break;
+      }
+      case "skip-uncertain": {
+        const locked = lockedKeys();
+        for (const track of tracks()) {
+          const k = key(track);
+          const match = job.matches[k];
+          if (match?.undecided && !locked.has(k)) {
+            match.selected = "";
+            match.undecided = false;
+          }
         }
         break;
       }

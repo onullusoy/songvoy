@@ -6,7 +6,9 @@ import { createHash } from "node:crypto";
 
 const fixture = process.argv.includes("--fixture");
 const github = process.argv.includes("--github");
-if (github && fixture) throw Error("Cannot distribute test fixtures");
+const automatic = process.argv.includes("--automatic");
+if ([github, automatic, fixture].filter(Boolean).length > 1)
+  throw Error("Select a single build target");
 if (!github && !fixture && existsSync(".env.local"))
   process.loadEnvFile(".env.local");
 const client = fixture
@@ -14,16 +16,24 @@ const client = fixture
   : github
     ? undefined
     : process.env.GOOGLE_CHROME_CLIENT_ID;
+if (automatic && !client)
+  throw Error("Automatic preview needs a registered Google Chrome client ID");
 const spotify = fixture
   ? "a".repeat(32)
-  : github
+  : github || automatic
     ? ""
     : process.env.SPOTIFY_CLIENT_ID || "";
 if (client && !/^\d+-[a-z0-9_-]+\.apps\.googleusercontent\.com$/.test(client))
   throw Error("Invalid Chrome client ID");
 if (spotify && !/^[a-f0-9]{32}$/i.test(spotify))
   throw Error("Invalid Spotify client ID");
-const root = fixture ? "artifacts/fixture/" : github ? "dist/github/" : "dist/";
+const root = fixture
+  ? "artifacts/fixture/"
+  : github
+    ? "dist/github/"
+    : automatic
+      ? "dist/automatic/"
+      : "dist/";
 const dir = root + "extension/";
 await mkdir(dir + "icons", { recursive: true });
 const key = (await readFile("extension/public-key.txt", "utf8")).trim();
@@ -42,6 +52,7 @@ const compile = (outfile, publicId, google = false) =>
     target: "chrome120",
     define: {
       GUIDE_ONLY: JSON.stringify(github),
+      AUTOMATIC_PREVIEW: JSON.stringify(automatic),
       GOOGLE_ENABLED: JSON.stringify(google),
       SPOTIFY_CLIENT_ID: JSON.stringify(publicId),
     },
@@ -65,7 +76,8 @@ const hosts = [
 const manifest = {
   manifest_version: 3,
   minimum_chrome_version: "120",
-  name: "SongVoy",
+  name: automatic ? "SongVoy · Automatic beta" : "SongVoy",
+  ...(automatic ? { version_name: "0.4.0-beta.1" } : {}),
   version: JSON.parse(await readFile("package.json", "utf8")).version,
   description: !client
     ? "Open your Spotify export locally and follow a song-by-song guide to rebuild your playlists in YouTube Music."
@@ -98,7 +110,7 @@ await writeFile(
   dir + "manifest.json",
   JSON.stringify(github ? manifest : { ...manifest, key }, null, 2),
 );
-if (github) {
+if (github || automatic) {
   await copyFile("LICENSE", dir + "LICENSE");
   assets.push("LICENSE");
 }
@@ -122,14 +134,16 @@ if (!fixture) {
         { mtime: new Date(2020, 0, 1) },
       ),
     );
-  if (github) {
-    const name = "songvoy-chrome.zip";
-    await pack(name, manifest);
+  if (github || automatic) {
+    const name = automatic ? "songvoy-automatic.zip" : "songvoy-chrome.zip";
+    await pack(name, automatic ? { ...manifest, key } : manifest);
     const digest = createHash("sha256")
       .update(await readFile(root + name))
       .digest("hex");
     await writeFile(root + "SHA256SUMS", digest + "  " + name + "\n");
-    console.log("Manual guide · " + root + name);
+    console.log(
+      (automatic ? "Automatic beta · " : "Manual guide · ") + root + name,
+    );
   } else {
     await pack("songvoy.zip", { ...manifest, key });
     await pack("songvoy-store.zip", manifest);
@@ -139,7 +153,7 @@ if (!fixture) {
       await copyFile(dir + file, root + "web/" + file);
   }
 }
-if (!github)
+if (!github && !automatic)
   console.log(
     fixture
       ? "Isolated fixture build"
