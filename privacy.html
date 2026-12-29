@@ -8,14 +8,14 @@
       content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
-    <title>Privacy · SongVoy web guide</title>
+    <title>Privacy · SongVoy web</title>
     <link rel="icon" href="icon.png" />
     <link rel="stylesheet" href="app.css" />
   </head>
   <body>
     <main class="privacy">
       <article>
-        <header><a href="./">SongVoy</a><small>Web guide</small></header>
+        <header><a href="./">SongVoy</a><small>Web app</small></header>
         <h1>Privacy</h1>
         <p>
           GitHub Pages serves this site and receives normal page requests.
@@ -25,23 +25,49 @@
         <p>
           SongVoy reads playlist files locally. Downloads contain playlist and
           track details, including any YouTube links. They stay separate from
-          saved progress. Export instructions link to Soundiiz, an independent
-          service. SongVoy never uploads a file or connects your account there.
+          saved progress. SongVoy never uploads your archive.
         </p>
         <h2>YouTube Music</h2>
         <p>
           Choosing Search music opens YouTube Music in a new tab. Your search
           sends the artist and track title to Google. Open video sends the video
           ID. Both can appear in browser history. You decide what to save or
-          like there. SongVoy cannot see the other tab or change your account.
+          like there. Manual marks only update your local progress.
+        </p>
+        <h2>Optional Google connection</h2>
+        <p>
+          Connecting loads Google Identity Services and requests permission to
+          manage your YouTube account using YouTube API Services. By connecting
+          you agree to the
+          <a href="https://www.youtube.com/t/terms" rel="noreferrer"
+            >YouTube Terms of Service</a
+          >. Google handles sign-in. SongVoy holds the access token in this
+          tab’s memory.
+        </p>
+        <p>
+          Import from account reads your playlists and track details. Automatic
+          transfer checks the destination channel ID and name, then matches
+          artist names, titles or video IDs. After you confirm, SongVoy sends
+          playlist titles, private visibility settings, video IDs and any likes
+          you explicitly selected. It reads back the created playlists to verify
+          their order.
+        </p>
+        <p>
+          Clear data removes saved progress and the local token. To revoke
+          access, visit
+          <a href="https://myaccount.google.com/permissions" rel="noreferrer"
+            >Google account permissions</a
+          >. Removing access does not undo playlists or ratings. Manage those
+          directly on YouTube.
         </p>
         <h2>Saved progress</h2>
         <p>
-          One job, including imported playlist and track details, is saved in
-          this browser using encrypted IndexedDB. The key stays in the same
-          profile. Anyone using that profile can reopen the guide. Pages hosted
-          on the same origin share browser storage. Avoid importing personal
-          data on shared devices.
+          One job, including playlist and track details, matches, channel
+          information and transfer progress, is saved in this browser using
+          encrypted IndexedDB. The key stays in the same profile. Anyone using
+          that profile can reopen the guide. Pages hosted on the same origin
+          share browser storage. Avoid importing personal data on shared
+          devices.
         </p>
         <p>
           Choose Clear data to remove the job. The guide also removes it when

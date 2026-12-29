@@ -802,12 +802,127 @@ body:has(.inspector[open]) {
   font-size: 14px;
   line-height: 1.55;
 }
-.exporter label {
-  display: block;
-  margin: 18px 0 6px;
+
+.review {
+  border-top: 1px solid var(--edge);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.review-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 190px);
+  gap: 8px;
+}
+.review-tools input,
+.review-tools select {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--field);
   font-size: 14px;
+}
+.review-tools input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.review-line,
+.review .match-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.review-line {
+  align-items: center;
+}
+.review-line small {
+  font-variant-numeric: tabular-nums;
+}
+.review .match-head {
+  align-items: baseline;
+}
+.review .match-head strong {
+  min-width: 0;
+}
+.review .state {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.review [data-status="review"] .state {
+  color: var(--warn);
   font-weight: 600;
 }
-.exporter select {
-  cursor: pointer;
+.review [data-status="matched"] .state {
+  color: var(--link);
+}
+.review summary {
+  width: fit-content;
+  font-size: 13px;
+}
+.review details p {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.review details ul,
+.review details ol {
+  margin: 0;
+  font-size: 14px;
+}
+.review .uses > ul {
+  list-style: none;
+  padding: 0 0 4px 12px;
+  border-left: 1px solid var(--edge);
+}
+.review .uses li + li {
+  margin-top: 8px;
+}
+.review .uses li small {
+  margin-top: 1px;
+}
+.review .compare > ol {
+  padding: 2px 0 2px 22px;
+}
+.review .compare > ol.single {
+  list-style: none;
+  padding-left: 0;
+}
+.review .compare > ol > li + li {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+}
+.review .recording {
+  font-weight: 600;
+}
+.review .picked {
+  color: var(--link);
+  font-size: 13px;
+}
+.review ul.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.review .facts .differs {
+  color: var(--warn);
+}
+.review .listen {
+  margin: 0;
+  padding: 7px 0;
+}
+@media (max-width: 480px) {
+  .review-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.review-line {
+  min-height: 40px;
 }
