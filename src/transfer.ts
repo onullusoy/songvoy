@@ -1,10 +1,25 @@
 import type { Collection, Track } from "./archive.ts";
 
-export type Candidate = { id: string; title: string; channel: string };
+export type Candidate = {
+  id: string;
+  title: string;
+  channel: string;
+  durationMs?: number;
+  album?: string;
+};
 export type Account = { id: string; name: string };
-export type Match = { choices: Candidate[]; selected: string };
+export type Match = {
+  choices: Candidate[];
+  selected: string;
+  undecided?: boolean;
+};
 export type Transfer = {
   source: Collection[];
+  excluded?: number[];
+  quota?: string;
+  verified?: Record<number, boolean>;
+  conflict?: number;
+  abandoned?: number[];
   matches: Record<string, Match>;
   account?: Account;
   targets: Record<number, string>;
@@ -14,6 +29,12 @@ export type Transfer = {
   pending?: { list: number; index: number; create: boolean };
 };
 export type Destination = {
+  verify?(
+    id: string,
+    owner: string,
+    title: string,
+    expected: string[],
+  ): Promise<void>;
   account(): Promise<Account>;
   search(track: Track): Promise<Candidate[]>;
   create(name: string): Promise<string>;
@@ -21,7 +42,15 @@ export type Destination = {
   like(video: string): Promise<void>;
 };
 export function key(t: Track) {
-  return JSON.stringify([t.uri || "", t.title, t.artist, t.album || ""]);
+  if (t.legacyKey) return t.legacyKey;
+  if (/^spotify:track:[A-Za-z0-9]+$/.test(t.uri || "")) return t.uri!;
+  return JSON.stringify([
+    t.uri || "",
+    t.title,
+    t.artist,
+    t.album || "",
+    t.durationMs || 0,
+  ]);
 }
 export function start(source: Collection[]): Transfer {
   return { source, matches: {}, targets: {}, cursors: {} };
@@ -44,16 +73,77 @@ function normalize(text: string) {
 export function suggest(track: Track, choices: Candidate[]): Match {
   const title = normalize(track.title),
     artist = normalize(track.artist);
-  const hits = choices.filter((c) => {
+  const rank = (c: Candidate) => {
     const official = normalize(c.channel).replace(/ topic$/, "") === artist;
-    return (
-      title &&
-      artist &&
-      official &&
-      [title, artist + " " + title].includes(normalize(c.title))
-    );
+    const exact = [title, artist + " " + title].includes(normalize(c.title));
+    const gap =
+      track.durationMs && c.durationMs
+        ? Math.abs(track.durationMs - c.durationMs)
+        : undefined;
+    const album =
+      track.album && c.album
+        ? normalize(track.album) === normalize(c.album)
+        : undefined;
+    const compatible = gap === undefined || gap <= 5000;
+    return {
+      safe: !!(
+        title &&
+        artist &&
+        exact &&
+        official &&
+        compatible &&
+        album !== false
+      ),
+      score:
+        Number(exact) * 8 +
+        Number(official) * 4 +
+        Number(album === true) * 2 +
+        Number(gap !== undefined && compatible),
+    };
+  };
+  const ranked = [...choices].sort((a, b) => rank(b).score - rank(a).score);
+  const hits = ranked.filter((c) => rank(c).safe);
+  const selected = hits.length === 1 ? hits[0].id : "";
+  return {
+    choices: ranked,
+    selected,
+    undecided: !selected && !!choices.length,
+  };
+}
+export function started(job: Transfer, i: number) {
+  return (
+    !!job.targets[i] ||
+    !!job.cursors[i] ||
+    job.pending?.list === i ||
+    job.rejected?.list === i
+  );
+}
+export function included(job: Transfer, i: number) {
+  return started(job, i) || !job.excluded?.includes(i);
+}
+export function reviewed(job: Transfer, list: Collection) {
+  return list.tracks.every((t) => {
+    const match = job.matches[key(t)];
+    return match && !match.undecided;
   });
-  return { choices, selected: hits.length === 1 ? hits[0].id : "" };
+}
+export function migrate(job: Transfer) {
+  // Retain legacy keys for occurrences whose previous selections may differ.
+  for (const list of job.source)
+    for (const t of list.tracks) {
+      const old = JSON.stringify([
+        t.uri || "",
+        t.title,
+        t.artist,
+        t.album || "",
+      ]);
+      if (job.matches[old]) t.legacyKey = old;
+    }
+}
+export function isSkipped(job: Transfer, list: number, index: number) {
+  return job.skipped?.some(
+    (s) => s.list === list && index >= s.index && index < s.index + s.count,
+  );
 }
 export function planned(job: Transfer, list: Collection) {
   const videos = list.tracks
@@ -66,6 +156,18 @@ export async function connect(job: Transfer, api: Destination) {
   if (job.account && job.account.id !== account.id)
     throw Error("YouTube channel changed. Reconnect the original channel.");
   job.account = account;
+}
+export class PlaylistMismatch extends Error {}
+export function abandon(job: Transfer) {
+  const i = job.conflict;
+  if (i === undefined) throw Error("No playlist conflict.");
+  const index = job.cursors[i] || 0;
+  const n = planned(job, job.source[i]).length;
+  if (index < n)
+    (job.skipped ??= []).push({ list: i, index, count: n - index });
+  job.cursors[i] = n;
+  (job.abandoned ??= []).push(i);
+  delete job.conflict;
 }
 export async function run(
   job: Transfer,
@@ -82,8 +184,35 @@ export async function run(
   await connect(job, api);
   // Mark the next write durably. A connection loss must not silently duplicate it.
   for (const [i, list] of job.source.entries()) {
+    if (!included(job, i) || job.abandoned?.includes(i) || !reviewed(job, list))
+      continue;
     const ids = planned(job, list);
-    if (!ids.length || job.cursors[i] === ids.length) continue;
+    if (!ids.length) continue;
+    const verify = async () => {
+      if (!api.verify || !job.targets[i] || stop()) return;
+      const expected = ids
+        .slice(0, job.cursors[i] || 0)
+        .filter((_, j) => !isSkipped(job, i, j));
+      try {
+        await api.verify(job.targets[i], job.account!.id, list.name, expected);
+      } catch (error) {
+        if (error instanceof PlaylistMismatch) {
+          job.conflict = i;
+          await save();
+        }
+        throw error;
+      }
+      if (job.conflict === i) delete job.conflict;
+      if (job.cursors[i] === ids.length) {
+        (job.verified ??= {})[i] = true;
+        await save();
+      }
+    };
+    if (job.cursors[i] === ids.length) {
+      if (!job.verified?.[i]) await verify();
+      continue;
+    }
+    if (job.targets[i]) await verify();
     const write = async (
       index: number,
       create: boolean,
@@ -95,6 +224,11 @@ export async function run(
       } catch (error) {
         delete job.pending;
         throw error;
+      }
+      if (stop()) {
+        delete job.pending;
+        await save();
+        return;
       }
       try {
         await action();
@@ -123,6 +257,7 @@ export async function run(
         job.cursors[i] = j + 1;
       });
     }
+    await verify();
   }
 }
 export class RejectedWrite extends Error {}

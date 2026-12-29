@@ -2,35 +2,71 @@ import { build } from "esbuild";
 import { mkdir, readFile, copyFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { zipSync } from "fflate";
-if (existsSync(".env.local")) process.loadEnvFile(".env.local");
-const client = process.env.GOOGLE_CHROME_CLIENT_ID;
+import { createHash } from "node:crypto";
+
+const fixture = process.argv.includes("--fixture");
+if (!fixture && existsSync(".env.local")) process.loadEnvFile(".env.local");
+const client = fixture
+  ? "123-fixture.apps.googleusercontent.com"
+  : process.env.GOOGLE_CHROME_CLIENT_ID;
+const spotify = fixture ? "a".repeat(32) : process.env.SPOTIFY_CLIENT_ID || "";
 if (client && !/^\d+-[a-z0-9_-]+\.apps\.googleusercontent\.com$/.test(client))
   throw Error("Invalid Chrome client ID");
-const dir = "dist/extension/";
-await mkdir(dir, { recursive: true });
-await build({
-  entryPoints: ["src/app.ts"],
-  bundle: true,
-  outfile: dir + "app.js",
-  target: "chrome120",
-  minify: true,
-  legalComments: "inline",
-});
-for (const file of ["index.html", "app.css", "background.js"])
-  await copyFile("extension/" + file, dir + file);
+if (spotify && !/^[a-f0-9]{32}$/i.test(spotify))
+  throw Error("Invalid Spotify client ID");
+const root = fixture ? "artifacts/fixture/" : "dist/";
+const dir = root + "extension/";
+await mkdir(dir + "icons", { recursive: true });
+const key = (await readFile("extension/public-key.txt", "utf8")).trim();
+const id = createHash("sha256")
+  .update(Buffer.from(key, "base64"))
+  .digest("hex")
+  .slice(0, 32)
+  .replace(/./g, (c) => String.fromCharCode(97 + parseInt(c, 16)));
+if (id !== "bbblfhbmiagjhifglgckddiejejbkoge")
+  throw Error("Unexpected development extension ID");
+const compile = (outfile, publicId) =>
+  build({
+    entryPoints: ["src/app.ts"],
+    bundle: true,
+    outfile,
+    target: "chrome120",
+    define: { SPOTIFY_CLIENT_ID: JSON.stringify(publicId) },
+    minify: true,
+    legalComments: "inline",
+  });
+await compile(dir + "app.js", spotify);
+const icons = Object.fromEntries(
+  [16, 32, 48, 128].map((n) => [n, "icons/" + n + ".png"]),
+);
+const pages = ["index.html", "app.css", "privacy.html"];
+const assets = [...pages, "background.js", ...Object.values(icons)];
+for (const file of assets) await copyFile("extension/" + file, dir + file);
+await copyFile("node_modules/fflate/LICENSE", dir + "fflate-license.txt");
+const hosts = [
+  ...(client ? ["https://youtube.googleapis.com"] : []),
+  ...(spotify
+    ? ["https://api.spotify.com", "https://accounts.spotify.com"]
+    : []),
+];
 const manifest = {
   manifest_version: 3,
+  minimum_chrome_version: "120",
   name: "TuneFerry",
-  version: "0.1.0",
+  version: JSON.parse(await readFile("package.json", "utf8")).version,
   description:
-    "Switch platforms. Keep your music. Import your Spotify archive and review YouTube matches before transferring.",
-  key: (await readFile("extension/public-key.txt", "utf8")).trim(),
-  action: { default_title: "Open TuneFerry" },
+    "Move your own Spotify playlists to private YouTube playlists. Review matches and choose whether to transfer likes.",
+  icons,
+  action: { default_title: "Open TuneFerry", default_icon: icons },
   background: { service_worker: "background.js" },
-  ...(client
+  ...(hosts.length
     ? {
         permissions: ["identity"],
-        host_permissions: ["https://youtube.googleapis.com/*"],
+        host_permissions: hosts.map((h) => h + "/*"),
+      }
+    : {}),
+  ...(client
+    ? {
         oauth2: {
           client_id: client,
           scopes: ["https://www.googleapis.com/auth/youtube.force-ssl"],
@@ -39,31 +75,49 @@ const manifest = {
     : {}),
   content_security_policy: {
     extension_pages:
-      "script-src 'self'; object-src 'none'; connect-src https://youtube.googleapis.com; base-uri 'none'",
+      "default-src 'self'; script-src 'self'; object-src 'none'; connect-src " +
+      (hosts.join(" ") || "'none'") +
+      "; base-uri 'none'; frame-ancestors 'none'",
   },
 };
-await writeFile(dir + "manifest.json", JSON.stringify(manifest, null, 2));
-const files = [
-  "manifest.json",
-  "app.js",
-  "index.html",
-  "app.css",
-  "background.js",
-];
 await writeFile(
-  "dist/tuneferry.zip",
-  zipSync(
-    Object.fromEntries(
-      await Promise.all(files.map(async (f) => [f, await readFile(dir + f)])),
+  dir + "manifest.json",
+  JSON.stringify({ ...manifest, key }, null, 2),
+);
+if (!fixture) {
+  const files = Object.fromEntries(
+    await Promise.all(
+      [...assets, "app.js", "fflate-license.txt"].map(async (f) => [
+        f,
+        await readFile(dir + f),
+      ]),
     ),
-  ),
-);
+  );
+  const pack = async (name, meta) =>
+    writeFile(
+      root + name,
+      zipSync(
+        {
+          ...files,
+          "manifest.json": Buffer.from(JSON.stringify(meta, null, 2)),
+        },
+        { mtime: new Date(2020, 0, 1) },
+      ),
+    );
+  await pack("tuneferry.zip", { ...manifest, key });
+  await pack("tuneferry-store.zip", manifest);
+  await mkdir(root + "web", { recursive: true });
+  await compile(root + "web/app.js", "");
+  for (const file of [...pages, "fflate-license.txt"])
+    await copyFile(dir + file, root + "web/" + file);
+}
 console.log(
-  client
-    ? "Chrome test build"
-    : "Local preview build (Google sign-in disabled)",
+  fixture
+    ? "Isolated fixture build"
+    : "Google " +
+        (client ? "enabled" : "disabled") +
+        " · Spotify " +
+        (spotify ? "enabled" : "disabled") +
+        " · development ID " +
+        id,
 );
-// The same UI can run without Chrome APIs. This preview supports local import and samples only.
-await mkdir("dist/web", { recursive: true });
-for (const file of ["app.js", "index.html", "app.css"])
-  await copyFile(dir + file, "dist/web/" + file);

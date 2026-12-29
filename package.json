@@ -1,13 +1,14 @@
 {
   "name": "tuneferry",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test test/*.test.ts",
-    "test:ui": "node scripts/check-ui.mjs"
+    "test:ui": "node scripts/check-ui.mjs",
+    "test:package": "node scripts/check-package.mjs"
   },
   "dependencies": {
     "fflate": "^0.8.4"

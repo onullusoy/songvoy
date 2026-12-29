@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy · TuneFerry</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <main>
+      <article>
+        <header>TuneFerry</header>
+        <h1>Privacy</h1>
+        <p>Effective December 29, 2026</p>
+        <p>
+          TuneFerry copies music metadata to the YouTube channel you choose. It
+          does not collect passwords, audio, browser history or cookies. There
+          is no TuneFerry server, tracking, advertising, data sale or sharing
+          with data brokers.
+        </p>
+        <h2>What you import</h2>
+        <p>
+          Account ZIP and JSON files are read locally. When Spotify sign-in is
+          enabled, Spotify receives the sign-in request and supplies your
+          account identifiers, display name, playlists and selected tracks. Only
+          playlists you own are offered. Saved songs are fetched only if
+          selected. TuneFerry never edits Spotify.
+        </p>
+        <h2>What goes to Google</h2>
+        <p>
+          TuneFerry uses YouTube API Services. Connecting retrieves the channel
+          ID and name. Search sends artist and song names to YouTube and reads
+          matching videos. After your approval we send playlist titles, private
+          visibility settings, video IDs and any selected ratings. We read
+          playlist details and entries to verify the result. A like affects your
+          actual channel and may affect recommendations.
+        </p>
+        <p>
+          Use of TuneFerry is subject to the
+          <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a
+          >. See the
+          <a href="https://policies.google.com/privacy"
+            >Google Privacy Policy</a
+          >
+          and
+          <a href="https://www.spotify.com/legal/privacy-policy/"
+            >Spotify Privacy Policy</a
+          >. TuneFerry’s use and transfer of information received from Google
+          APIs adheres to the
+          <a
+            href="https://developers.google.com/terms/api-services-user-data-policy"
+            >Google API Services User Data Policy</a
+          >, including Limited Use requirements.
+        </p>
+        <h2>Storage and control</h2>
+        <p>
+          Requests use HTTPS. Chrome manages Google authorization. Spotify
+          access is held in tab memory. One local job contains imported
+          metadata, account and channel details, matches, destination IDs and
+          progress. New saves use encrypted IndexedDB records with a
+          non-exportable key in the same browser profile. Anyone using that
+          profile can open the job. The original archive and access tokens are
+          not saved in the job.
+        </p>
+        <p>
+          On opening, TuneFerry removes jobs inactive for over 28 days.
+          Disconnect Spotify drops the active Spotify session and retains
+          progress. Use Clear data or Start over to remove the job. Removing the
+          extension also clears its storage. CSV reports are separate files you
+          control. Sample mode uses fictional data.
+        </p>
+        <p>
+          Remove a grant in
+          <a href="https://myaccount.google.com/permissions"
+            >Google account permissions</a
+          >
+          or <a href="https://www.spotify.com/account/apps/">Spotify apps</a>.
+          Clear local data separately. These actions do not undo online changes.
+          Manage playlists and ratings directly on YouTube. For questions, use
+          the developer contact on the extension listing.
+        </p>
+      </article>
+    </main>
+  </body>
+</html>

@@ -1,6 +1,12 @@
 import { importSpotify, type Collection, type Track } from "./archive.ts";
 import {
+  abandon,
+  isSkipped,
   connect,
+  included,
+  started,
+  reviewed,
+  migrate,
   key,
   planned,
   resolveWrite,
@@ -10,14 +16,18 @@ import {
   unique,
   type Transfer,
 } from "./transfer.ts";
-import { youtube } from "./youtube.ts";
+import { spotify, type SpotifyAccount } from "./spotify.ts";
+import { authorizeSpotify } from "./spotify-auth.ts";
+import { report } from "./report.ts";
+import { youtube, DetailsUnavailable } from "./youtube.ts";
 import { restore, save } from "./storage.ts";
 
 type State = {
   step: number;
   demo: boolean;
   chosen: number[];
-  library?: Collection[];
+  library?: Collection[]; // Legacy sessions only.
+  spotify?: SpotifyAccount;
   job: Transfer;
   finished?: boolean;
 };
@@ -59,13 +69,40 @@ async function token(interactive = false) {
 }
 const invalidate = (token: string) =>
   chrome.identity.removeCachedAuthToken({ token });
-const api = youtube(token, invalidate);
+declare const SPOTIFY_CLIENT_ID: string;
+const canConnect =
+  !!SPOTIFY_CLIENT_ID && !!globalThis.chrome?.identity?.launchWebAuthFlow;
+const source = spotify((signal, prompt) =>
+  authorizeSpotify(SPOTIFY_CLIENT_ID, signal, chrome.identity, prompt),
+);
+let controller = new AbortController();
+let progress = "";
+let spotifyActive = false;
+function hasWrites() {
+  const job = state.job;
+  return !!(
+    job.pending ||
+    job.rejected ||
+    Object.keys(job.targets).length ||
+    Object.keys(job.cursors).length
+  );
+}
+function download() {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob(["\ufeff", report(state.job)], { type: "text/csv;charset=utf-8" }),
+  );
+  a.download = "tuneferry-report.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 // A single token binds the whole write session to the channel we verify.
 async function destination() {
   const access = await token(true);
   return youtube(async () => access, invalidate);
 }
-const persist = () => save(state);
+const persist = () => save(state.step === 1 ? null : state);
 const logo =
   '<svg viewBox="0 0 32 32" width="36" height="36" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"><path d="M3 19V7l7 8 6-10 6 10 7-8v12M3 23q4-4 9 0t9 0 8 0M5 28q4-3 8 0t8 0 6 0"/></svg>';
 const icon = (i: number, liked: boolean) =>
@@ -112,66 +149,164 @@ function preview(): Collection[] {
 }
 function importView() {
   return `<h1>Switch platforms.<br>Keep your music.</h1>${route}
-  <label class="drop" id="drop"><input id="files" type="file" accept=".zip,.json" multiple ${busy ? "disabled" : ""}>
-  <svg width="46" height="46" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 14V9h15l5 5h18v25H5z"/><path d="M24 33V20m-6 6 6-6 6 6"/></svg>
-  <strong>Choose Spotify files</strong><small>Drop an account ZIP or playlist and library JSON files here</small></label>
-  <p>Get your <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify account data ↗</a>. Your archive stays on this device.</p>
-  ${ticket(link("demo", "Try a sample") + "<small>No sign-in needed</small>")}`;
+  ${
+    canConnect
+      ? "<p>Read your profile and your own playlists. Liked Songs are read only if you select them. Your Spotify library stays unchanged.</p>" +
+        action("spotify", "Connect Spotify")
+      : "<p>Spotify sign-in is unavailable in this build. Import your files or explore the offline sample.</p>"
+  }
+  <label class="drop ${canConnect ? "" : "file-first"}" id="drop"><input id="files" type="file" accept=".zip,.json" multiple ${busy ? "disabled" : ""}>
+  <strong>Import files</strong><small>Choose or drop a Spotify ZIP or playlist and library JSON files</small></label>
+  <p>Get your <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify account data ↗</a>. The archive stays on this device. TuneFerry saves your selections and progress locally.</p>
+  ${ticket('<div class="tools">' + link("demo", "Try sample") + "<small>No sign-in needed</small></div>")}`;
+}
+function quantity(n: number, noun: string, plural = noun + "s") {
+  return n + " " + (n === 1 ? noun : plural);
+}
+function allChosen() {
+  return state.job.source.every((l, i) => l.liked || state.chosen.includes(i));
 }
 function chooseView() {
   const { job, chosen } = state,
     picks = job.source.filter((_, i) => chosen.includes(i));
-  const count = picks.reduce((n, l) => n + l.tracks.length, 0);
+  const size = (l: Collection) =>
+    l.loaded === false ? l.size : l.tracks.length;
+  const count = picks.reduce((n, l) => n + (size(l) || 0), 0);
   const skipped = picks.reduce((n, l) => n + l.skipped, 0);
   return `<h1>What’s coming<br>with you?</h1>${route}
- <div class="tools">${link("all", chosen.length === job.source.length ? "Clear selection" : "Select all")}<small>${job.source.length} collections</small></div>
- <div class="lists">${job.source.map((l, i) => `<label class="row"><input type="checkbox" data-list="${i}" ${chosen.includes(i) ? "checked" : ""} ${busy ? "disabled" : ""}>${icon(i, l.liked)}<span>${esc(l.name)}</span><small>${l.tracks.length}</small></label>`).join("")}</div>
- ${skipped ? "<p>" + skipped + " unsupported items skipped.</p>" : ""}
- ${ticket('<div class="tools"><span>' + picks.length + " selected</span><span>" + count + " tracks</span></div>" + action("review", "Review matches", !count))}`;
+ ${state.spotify ? "<p>Spotify · <strong>" + esc(state.spotify.name) + "</strong></p>" : ""}
+ <div class="tools">${job.source.some((l, i) => !l.liked && !started(job, i)) ? link("all", allChosen() ? "Clear playlists" : "Select all") : ""}<small>${quantity(job.source.length, "collection")}</small></div>
+ <div class="lists">${job.source.map((l, i) => `<label class="row"><input type="checkbox" data-list="${i}" ${chosen.includes(i) ? "checked" : ""} ${busy || started(job, i) ? "disabled" : ""}>${icon(i, l.liked)}<span>${esc(l.name)}${l.liked ? "<small>Optional YouTube likes</small>" : ""}</span><small>${started(job, i) ? "Locked" : (size(l) ?? "Opt in")}</small></label>`).join("")}</div>
+ ${skipped ? "<p>" + skipped + " items skipped at import.</p>" : ""}
+ ${ticket('<div class="tools"><span>' + picks.length + " selected</span><span>" + quantity(count, "track") + (picks.some((l) => l.liked && size(l) === undefined) ? " + likes" : "") + "</span></div>" + action("review", "Review matches", !picks.length))}`;
+}
+function selectedLists() {
+  return state.job.source.filter((_, i) => included(state.job, i));
 }
 function tracks() {
-  return unique(state.job.source);
+  return unique(selectedLists());
 }
-function choices(t: Track, i: number) {
+function lockedKeys() {
+  return new Set(
+    state.job.source.flatMap((l, i) =>
+      started(state.job, i) ? l.tracks.map(key) : [],
+    ),
+  );
+}
+function choices(t: Track, i: number, locked: boolean) {
   const m = state.job.matches[key(t)];
   return `<div class="match"><strong>${esc(t.title)}</strong><small>${esc(t.artist)}${t.album ? " · " + esc(t.album) : ""}</small>
  ${
    m
-     ? `<select aria-label="YouTube match for ${esc(t.title)}" data-match="${i}" ${busy ? "disabled" : ""}><option value="">${m.choices.length ? "Skip this track" : "No matches"}</option>${m.choices.map((c) => `<option value="${esc(c.id)}" ${m.selected === c.id ? "selected" : ""}>${esc(c.title)} · ${esc(c.channel)}</option>`).join("")}</select>
+     ? `<select aria-label="YouTube match for ${esc(t.title)}" data-match="${i}" ${busy || locked || !m.choices.length ? "disabled" : ""}>${m.undecided ? '<option value="?" disabled selected>Choose a match or skip</option>' : ""}<option value="">${m.choices.length ? "Skip this track" : "No matches"}</option>${m.choices.map((c) => `<option value="${esc(c.id)}" ${m.selected === c.id ? "selected" : ""}>${esc(c.title)} · ${esc(c.channel)}</option>`).join("")}</select>
  ${m.selected && !state.demo ? '<a class="listen" href="https://www.youtube.com/watch?v=' + encodeURIComponent(m.selected) + '" target="_blank" rel="noreferrer">Open on YouTube ↗</a>' : ""}`
      : "<small>Waiting for search</small>"
  }</div>`;
 }
+function summary() {
+  const { job } = state;
+  let waiting = 0,
+    unmatched = 0,
+    skipped = 0,
+    undecided = 0,
+    done = 0,
+    readyLists = 0,
+    likes = 0,
+    remaining = 0,
+    creates = 0,
+    verify = 0;
+  const reasons = new Map<string, number>();
+  job.source.forEach((list, i) => {
+    if (!included(job, i)) return;
+    skipped += list.skipped;
+    for (const [reason, count] of Object.entries(list.reasons || {}))
+      reasons.set(reason, (reasons.get(reason) || 0) + count);
+    for (const track of list.tracks) {
+      const match = job.matches[key(track)];
+      if (!match) waiting++;
+      else if (match.undecided) undecided++;
+      else if (!match.choices.length) unmatched++;
+      else if (!match.selected) skipped++;
+    }
+    const cursor = job.cursors[i] || 0;
+    done += cursor;
+    if (!reviewed(job, list)) return;
+    const n = planned(job, list).length - cursor;
+    if (n > 0) {
+      readyLists++;
+      remaining += n;
+      if (list.liked) likes += n;
+      else if (!job.targets[i]) creates++;
+    } else if (
+      job.targets[i] &&
+      !job.verified?.[i] &&
+      !job.abandoned?.includes(i)
+    )
+      verify++;
+  });
+  const missed = job.skipped?.reduce((n, s) => n + s.count, 0) || 0;
+  const details = [...reasons]
+    .filter(([, n]) => n)
+    .map(([k, n]) => n + " " + k)
+    .join(", ");
+  const counts = `<p class="counts">${waiting} waiting · ${undecided} to review · ${unmatched} unmatched · ${skipped + missed} skipped · ${job.rejected ? 1 : 0} rejected · ${done - missed} completed${details ? "<br>Import skips: " + esc(details) : ""}</p>`;
+  return {
+    counts,
+    readyLists,
+    likes,
+    remaining,
+    creates,
+    verify,
+    waiting,
+    undecided,
+    missed,
+  };
+}
+function finishedBatch() {
+  const { remaining, waiting, undecided, verify } = summary();
+  return !(remaining || waiting || undecided || verify);
+}
 function reviewView() {
   const { job, demo } = state,
     all = tracks(),
-    searched = all.filter((t) => job.matches[key(t)]).length;
+    locked = lockedKeys(),
+    stats = summary();
+  const searched = all.filter((t) => job.matches[key(t)]).length;
   const picked = all.filter((t) => job.matches[key(t)]?.selected).length;
   const indexes = all
     .map((_, i) => i)
     .filter((i) => !filter || !job.matches[key(all[i])]?.selected);
   page = Math.max(0, Math.min(page, Math.ceil(indexes.length / 10) - 1));
   const authorized = !!job.account || demo;
+  const canProceed = !!(stats.readyLists || stats.verify);
+  const workload = selectedLists().reduce(
+    (n, l) => n + l.tracks.length + Number(!l.liked),
+    0,
+  );
   return `<h1>Check your<br>matches.</h1>${route}
  ${
    demo
      ? "<p>Sample matches only. No account changes.</p>"
-     : `<p>${job.account ? "YouTube channel · <strong>" + esc(job.account.name) + "</strong>" : "Connect your YouTube channel to search for matches."} Searches send only song titles and artists to YouTube. Nothing is added until you confirm.</p>
+     : `<p>${job.account ? "YouTube channel · <strong>" + esc(job.account.name) + "</strong>" : "Connect your YouTube channel to search for matches."} Search sends song titles and artists to YouTube. No changes until you confirm. By using YouTube you agree to its <a href="https://www.youtube.com/t/terms" rel="noreferrer" target="_blank">Terms of Service</a>.</p>
+ <details><summary>${quantity(all.length - searched, "search", "searches")} left · up to ${50 * workload} write units</summary><p>Shared daily limits: 100 searches and 10,000 general units. ${all.length > searched ? "Allow at least " + quantity(Math.ceil((all.length - searched) / 100), "daily search allocation") + "." : ""} Each playlist, entry or like costs 50 units. Reads cost extra.</p></details>
  ${!ready() ? '<p class="notice">Live search needs the configured Chrome extension. You can still inspect your export or try a sample.</p>' : ""}
- ${job.account ? '<div class="tools">' + link("connect", "Reconnect") + link("switch", "Switch account") + "</div>" : action("connect", "Connect Google", !ready())}`
+ ${job.account ? '<div class="tools">' + link("connect", "Reconnect") + (hasWrites() ? "" : link("switch", "Switch account")) + "</div>" : action("connect", "Connect Google", !ready())}`
  }
  ${
    authorized
-     ? `<div class="tools"><small>${searched} / ${all.length} searched</small>${searched < all.length && !busy ? link("search", "Search " + Math.min(20, all.length - searched)) : ""}</div>
+     ? `<div class="tools"><small>${searched} / ${all.length} searched</small>${searched < all.length && !busy ? (canProceed ? link : action)("search", "Search " + Math.min(20, all.length - searched)) : ""}</div>
+ ${stats.counts}
+ ${canProceed ? action("confirm", "Review transfer") : ""}
+ <div class="tools"><small>${picked} matched · ${stats.readyLists} ready</small>${link("report", "Download CSV")}</div>
  <label class="check"><input type="checkbox" id="filter" ${filter ? "checked" : ""}>Unmatched only</label>
  ${indexes
    .slice(page * 10, page * 10 + 10)
-   .map((i) => choices(all[i], i))
+   .map((i) => choices(all[i], i, locked.has(key(all[i]))))
    .join("")}
- <div class="tools">${page ? link("prev", "Previous") : ""}${indexes.length > 10 ? "<small>Page " + (page + 1) + " / " + Math.ceil(indexes.length / 10) + "</small>" : ""}${indexes.length > (page + 1) * 10 ? link("next", "Next") : ""}</div>
- ${ticket('<div class="tools"><span>' + picked + " matched</span><span>" + (all.length - picked) + " skipped</span></div>" + action("confirm", "Review transfer", !picked || searched !== all.length))}`
+ <div class="tools">${page ? link("prev", "Previous") : ""}${indexes.length > 10 ? "<small>Page " + (page + 1) + " / " + Math.ceil(indexes.length / 10) + "</small>" : ""}${indexes.length > (page + 1) * 10 ? link("next", "Next") : ""}</div>`
      : ""
- }`;
+ }
+ `;
 }
 function recovery(job: Transfer) {
   const issue = job.pending || job.rejected!;
@@ -195,66 +330,112 @@ function recovery(job: Transfer) {
 }
 function transferView() {
   const { job, demo, finished } = state;
-  let total = 0,
-    likes = 0;
+  const stats = summary();
   const rows = job.source
     .map((l, i) => {
-      const n = planned(job, l).length;
-      total += n;
-      if (l.liked) likes += n;
-      const name = esc(l.name);
-      const target = job.targets[i];
-      return `<div class="row">${icon(i, l.liked)}<span>${target ? '<a target="_blank" rel="noreferrer" href="https://www.youtube.com/playlist?list=' + encodeURIComponent(target) + '">' + name + " ↗</a>" : name}</span><small>${job.cursors[i] || 0} / ${n}</small></div>`;
+      if (!included(job, i)) return "";
+      const target = job.targets[i],
+        name = esc(l.name),
+        n = planned(job, l).length;
+      const status = job.abandoned?.includes(i)
+        ? "Unverified"
+        : !reviewed(job, l)
+          ? "Waiting"
+          : job.verified?.[i]
+            ? "Verified"
+            : !n
+              ? "Skipped"
+              : (job.cursors[i] || 0) + " / " + n;
+      return `<div class="row">${icon(i, l.liked)}<span>${target ? '<a target="_blank" rel="noreferrer" href="https://www.youtube.com/playlist?list=' + encodeURIComponent(target) + '">' + name + " ↗</a>" : name}</span><small>${status}</small></div>`;
     })
     .join("");
-  const done = Object.values(job.cursors).reduce((a, b) => a + b, 0);
-  const locked = !!job.pending || !!job.rejected;
-  const skipped = job.skipped?.reduce((n, s) => n + s.count, 0) || 0;
-  return `<h1>${finished ? (demo ? "Sample complete." : skipped ? "Finished with skips." : "Transfer complete.") : busy ? "Transferring…" : "Ready to go?"}</h1>
+  const locked = !!(job.pending || job.rejected);
+  const sentLikes = job.source.reduce(
+    (sum, list, i) =>
+      sum +
+      (list.liked
+        ? (job.cursors[i] || 0) -
+          (job.skipped
+            ?.filter((s) => s.list === i)
+            .reduce((n, s) => n + s.count, 0) || 0)
+        : 0),
+    0,
+  );
+  const next =
+    !stats.remaining && !stats.verify && (stats.waiting || stats.undecided);
+  return `<h1>${finished ? (demo ? "Sample complete." : stats.missed || job.abandoned?.length ? "Finished with skips." : "Transfer complete.") : busy ? "Transferring…" : next ? "Batch complete." : "Ready to go?"}</h1>
  ${route}<p>${demo ? "Sample only. Nothing will be sent." : "YouTube channel · <strong>" + esc(job.account!.name) + "</strong>. Playlists are private. Only music recognized by YouTube will appear in YouTube Music."}</p>
- <div class="lists">${rows}</div>
- ${skipped ? "<p>" + skipped + " skipped actions. " + (job.skipped || []).map((s) => esc(job.source[s.list].name) + " #" + (s.index + 1)).join(", ") + "</p>" : ""}
- ${ticket(`<div class="tools"><span>${done} / ${total} actions</span><span>${likes} likes</span></div>
+ <div class="lists">${rows}</div>${stats.counts}
+ ${job.conflict !== undefined ? '<p class="notice">Could not verify “' + esc(job.source[job.conflict].name) + "”. Verify again or stop writing to this playlist and leave it as it is.</p>" + link("abandon", "Skip playlist") : ""}
+ ${ticket(`<div class="tools"><span>${finished ? (demo ? "Simulation · " : Object.keys(job.targets).length + " created · ") + quantity(sentLikes, "like") : quantity(stats.creates, "new playlist") + " · " + quantity(stats.likes, "like")}</span>${link("report", "Download CSV")}</div>
  ${
    finished
      ? action("clear", "Start over")
      : locked && !busy
        ? recovery(job)
-       : `<label class="check"><input type="checkbox" id="confirm" ${consent ? "checked" : ""} ${busy ? "disabled" : ""}>I approve creating the selected private playlists${likes ? " and liking " + likes + " videos on YouTube" : ""}.</label>
- ${action("transfer", demo ? "Simulate transfer" : done ? "Resume transfer" : "Start transfer", !consent)}`
+       : next
+         ? action("more", "Continue review")
+         : `<label class="check"><input type="checkbox" id="confirm" ${consent ? "checked" : ""} ${busy ? "disabled" : ""}>I approve ${quantity(stats.creates, "new private playlist")}, ${quantity(stats.remaining - stats.likes, "playlist entry", "playlist entries")} and ${quantity(stats.likes, "YouTube like")}${demo ? " in this simulation" : ""}.</label>
+ ${action("transfer", demo ? "Simulate transfer" : !stats.remaining ? "Verify results" : hasWrites() ? "Resume transfer" : "Start transfer", !consent)}`
  }`)}`;
 }
 function draw() {
   const old = document.querySelector(".lists")?.scrollTop || 0;
-  const locked =
-    !!state.job.pending ||
-    !!state.job.rejected ||
-    Object.keys(state.job.targets).length ||
-    Object.keys(state.job.cursors).length;
-  const back = state.step > 1 && !locked && !state.finished;
+  const active = document.activeElement as HTMLElement | null;
+  const focus = active?.id
+    ? "#" + active.id
+    : active?.dataset.list
+      ? '[data-list="' + active.dataset.list + '"]'
+      : active?.dataset.match
+        ? '[data-match="' + active.dataset.match + '"]'
+        : undefined;
+  const back =
+    state.step > 1 &&
+    state.job.conflict === undefined &&
+    !state.job.pending &&
+    !state.job.rejected &&
+    !state.finished &&
+    !(state.step === 2 && hasWrites());
   const main = [importView, chooseView, reviewView, transferView][
     state.step - 1
   ]();
   app.innerHTML = `<article><header>${logo}TuneFerry<small>${state.demo ? "SAMPLE · " : ""}0${state.step} / 04</small></header>
  <div class="progress">${[1, 2, 3, 4].map((n) => '<i class="' + (n <= state.step ? "lit" : "") + '"></i>').join("")}</div>
  ${warning ? '<p role="alert">' + esc(warning) + "</p>" : ""}
- ${busy ? '<div class="tools" role="status">Working… <button class="link" data-act="pause">Pause</button></div>' : ""}
+ ${state.job.quota && !warning ? '<p class="notice">' + esc(state.job.quota) + "</p>" : ""}
+ ${busy ? '<div class="tools" role="status">' + esc(progress || "Working…") + '  <button class="link" data-act="pause">Pause</button></div>' : ""}
  ${main}</article>
- <footer>${back ? link("back", "← Back") : "<span>Runs on this device</span>"}${state.step > 1 ? link("reset", "Clear local data") : ""}</footer>`;
+ <footer>${back ? link("back", "← Back") : "<span>Runs on this device</span>"}${state.step > 1 ? (state.spotify && spotifyActive ? link("disconnect", "Disconnect Spotify") : "") + link("reset", "Clear data") : ""}<a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a></footer>`;
   const list = document.querySelector(".lists");
   if (list) list.scrollTop = old;
+  if (focus && !busy)
+    document.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
 }
 async function task(fn: () => Promise<void>) {
   if (busy) return;
   busy = true;
   stop = false;
+  controller = new AbortController();
+  progress = "";
   warning = "";
   draw();
   try {
     await fn();
     await persist();
   } catch (e) {
-    warning = e instanceof Error ? e.message : "Something went wrong.";
+    if (state.step === 1) source.disconnect();
+    warning =
+      e instanceof DOMException && e.name === "AbortError"
+        ? "Paused. Resume when ready."
+        : e instanceof Error
+          ? e.message
+          : "Something went wrong.";
+    if (/limit reached|quota|rate limit/i.test(warning)) {
+      state.job.quota = warning;
+      await persist().catch(() => {
+        warning = "Unable to save progress.";
+      });
+    }
   } finally {
     busy = false;
     draw();
@@ -294,8 +475,13 @@ app.onchange = async (e) => {
       ? [...state.chosen, i]
       : state.chosen.filter((n) => n !== i);
   }
-  if (el.dataset.match !== undefined)
-    state.job.matches[key(tracks()[+el.dataset.match])].selected = el.value;
+  if (el.dataset.match !== undefined) {
+    const k = key(tracks()[+el.dataset.match]);
+    if (lockedKeys().has(k)) return;
+    const match = state.job.matches[k];
+    match.selected = el.value;
+    match.undecided = false;
+  }
   draw();
   await persist().catch(() => {
     warning = "Unable to save progress.";
@@ -313,41 +499,92 @@ app.onclick = (e) => {
   if (!id) return;
   if (id === "pause") {
     stop = true;
+    controller.abort();
     return;
   }
+  if (id === "report") return download();
   const existing =
     document.querySelector<HTMLInputElement>("#existing")?.value || "";
   if (
-    id === "reset" &&
+    (id === "reset" ||
+      (id === "back" &&
+        state.step === 2 &&
+        Object.keys(state.job.matches).length > 0)) &&
     !confirm(
-      "Clear this transfer on this device? Your online playlists will stay unchanged.",
+      "Clear saved progress and matches? Online changes stay in place. Starting again may create duplicate playlists.",
     )
   )
     return;
   void task(async () => {
     const job = state.job;
     switch (id) {
+      case "disconnect":
+        source.disconnect();
+        spotifyActive = false;
+        warning =
+          "Spotify disconnected. Your local job is saved. Clear data to remove it.";
+        break;
+      case "abandon":
+        abandon(job);
+        state.finished = finishedBatch();
+        consent = false;
+        break;
       case "clear":
       case "reset":
+        source.disconnect();
+        spotifyActive = false;
         if (!state.demo && ready())
-          await chrome.identity.clearAllCachedAuthTokens();
+          await chrome.identity.clearAllCachedAuthTokens().catch(() => {});
         state = fresh();
         page = 0;
         filter = "";
         consent = false;
         break;
+      case "spotify": {
+        if (!canConnect) return;
+        const { account, lists } = await source.library(controller.signal);
+        useSource(lists, false);
+        state.spotify = account;
+        spotifyActive = true;
+        break;
+      }
       case "demo":
         useSource(preview(), true);
         break;
-      case "all":
-        state.chosen =
-          state.chosen.length === job.source.length
-            ? []
-            : job.source.map((_, i) => i);
+      case "all": {
+        const clear = allChosen();
+        state.chosen = job.source.flatMap((l, i) =>
+          started(job, i) || (l.liked ? state.chosen.includes(i) : !clear)
+            ? [i]
+            : [],
+        );
         break;
+      }
       case "review": {
-        state.library = job.source;
-        job.source = state.library.filter((_, i) => state.chosen.includes(i));
+        if (state.spotify) {
+          const selected = job.source.flatMap((l, i) =>
+            state.chosen.includes(i) && !l.loaded ? [i] : [],
+          );
+          for (const [j, i] of selected.entries()) {
+            if (stop) return;
+            progress = "Reading " + (j + 1) + " / " + selected.length;
+            draw();
+            job.source[i] = await source.load(
+              state.spotify,
+              job.source[i],
+              controller.signal,
+            );
+            spotifyActive = true;
+            await persist();
+          }
+          if (stop) return;
+          if (job.quota?.startsWith("Spotify")) delete job.quota;
+        }
+        job.excluded = job.source.flatMap((_, i) =>
+          state.chosen.includes(i) ? [] : [i],
+        );
+        if (!tracks().length)
+          throw Error("No playable songs selected. Choose another playlist.");
         if (state.demo)
           for (const t of tracks())
             job.matches[key(t)] ??= suggest(t, [
@@ -360,13 +597,15 @@ app.onclick = (e) => {
       }
       case "back":
         if (state.step === 2) {
+          source.disconnect();
           state = fresh();
           filter = "";
           page = 0;
         } else if (state.step === 3) {
-          const source = state.library || job.source;
-          delete state.library;
-          job.source = source;
+          if (state.library && !hasWrites()) {
+            job.source = state.library;
+            delete state.library;
+          }
           state.step = 2;
         } else state.step = 3;
         consent = false;
@@ -375,26 +614,48 @@ app.onclick = (e) => {
         await connect(job, await destination());
         break;
       case "switch":
+        if (hasWrites()) return;
         await chrome.identity.clearAllCachedAuthTokens();
         delete job.account;
         consent = false;
         break;
-      case "search":
+      case "search": {
+        const api = await destination();
         await connect(job, api);
+        delete job.quota;
         for (const t of tracks()
           .filter((t) => !job.matches[key(t)])
           .slice(0, 20)) {
           if (stop) break;
-          job.matches[key(t)] = suggest(t, await api.search(t));
+          try {
+            job.matches[key(t)] = suggest(t, await api.search(t));
+          } catch (error) {
+            if (error instanceof DetailsUnavailable) {
+              job.matches[key(t)] = {
+                choices: error.choices,
+                selected: "",
+                undecided: true,
+              };
+              await persist();
+            }
+            throw error;
+          }
           await persist();
           draw();
         }
         break;
+      }
       case "prev":
         page--;
         break;
       case "next":
         page++;
+        break;
+      case "more":
+        state.step = 3;
+        filter = "missing";
+        page = 0;
+        consent = false;
         break;
       case "confirm":
         state.step = 4;
@@ -417,22 +678,42 @@ app.onclick = (e) => {
             throw Error("Choose a different playlist.");
           const dest = await destination();
           await connect(job, dest);
-          await dest.checkTarget(
+          await dest.verify!(
             playlistId,
             job.account!.id,
             job.source[job.pending.list].name,
+            [],
+          );
+        } else if (
+          job.pending &&
+          !job.pending.create &&
+          !job.source[job.pending.list].liked
+        ) {
+          const { list, index } = job.pending;
+          const dest = await destination();
+          await connect(job, dest);
+          const expected = planned(job, job.source[list])
+            .slice(0, index + Number(id === "applied"))
+            .filter((_, j) => !isSkipped(job, list, j));
+          await dest.verify!(
+            job.targets[list],
+            job.account!.id,
+            job.source[list].name,
+            expected,
           );
         }
         resolveWrite(job, id, playlistId);
+        state.finished = finishedBatch();
         consent = false;
         break;
       }
       case "transfer":
         if (!consent || job.pending || job.rejected) return;
+        consent = false;
         if (state.demo)
-          job.source.forEach(
-            (l, i) => (job.cursors[i] = planned(job, l).length),
-          );
+          job.source.forEach((l, i) => {
+            if (included(job, i)) job.cursors[i] = planned(job, l).length;
+          });
         else {
           const dest = await destination();
           await run(
@@ -445,13 +726,16 @@ app.onclick = (e) => {
             () => stop,
           );
         }
-        state.finished = job.source.every(
-          (l, i) => (job.cursors[i] || 0) === planned(job, l).length,
-        );
+        if (!stop && !summary().waiting) delete job.quota;
+        state.finished = finishedBatch();
         break;
     }
   });
 };
+// A page restored from the back/forward cache no longer holds the session lock.
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) location.reload();
+});
 navigator.locks.request(
   "tuneferry-session",
   { ifAvailable: true },
@@ -463,6 +747,12 @@ navigator.locks.request(
     }
     try {
       state = (await restore()) || fresh();
+      migrate(state.job);
+      if (state.library) migrate({ ...state.job, source: state.library });
+      if (state.library && hasWrites()) {
+        state.chosen = state.job.source.map((_, i) => i);
+        delete state.library;
+      }
       draw();
     } catch {
       app.innerText = "Local storage unavailable. Allow storage and reload.";

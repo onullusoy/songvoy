@@ -1,4 +1,9 @@
-import { ItemRejected, RejectedWrite, type Destination } from "./transfer.ts";
+import {
+  PlaylistMismatch,
+  ItemRejected,
+  RejectedWrite,
+  type Destination,
+} from "./transfer.ts";
 
 function plain(value: string) {
   return value.replace(
@@ -42,7 +47,9 @@ export function youtube(
       const reason = (await res.json().catch(() => null))?.error?.errors?.[0]
         ?.reason;
       const ErrorType =
-        res.status >= 400 && res.status < 500 ? RejectedWrite : Error;
+        res.status >= 400 && res.status < 500 && res.status !== 408
+          ? RejectedWrite
+          : Error;
       if (res.status === 429 || /quota|limit/i.test(reason || ""))
         throw new ErrorType(
           "YouTube limit reached. Progress saved. Try again later.",
@@ -55,7 +62,7 @@ export function youtube(
       }
       if (
         body !== undefined &&
-        [400, 403, 404].includes(res.status) &&
+        [400, 403, 404, 409].includes(res.status) &&
         !["insufficientPermissions", "accessNotConfigured"].includes(reason)
       ) {
         throw new ItemRejected(
@@ -72,17 +79,52 @@ export function youtube(
     }
     return res.status === 204 ? {} : await res.json();
   }
+  async function checkTarget(id: string, channel: string, title: string) {
+    const row = (await request("playlists", { part: "snippet,status", id }))
+      .items?.[0];
+    if (
+      row?.id !== id ||
+      row?.snippet?.channelId !== channel ||
+      row?.snippet?.title !== title ||
+      row?.status?.privacyStatus !== "private"
+    )
+      throw new PlaylistMismatch(
+        "Choose a private playlist with the same title on the connected channel.",
+      );
+  }
   return {
-    async checkTarget(id, channel, title) {
-      const row = (await request("playlists", { part: "snippet,status", id }))
-        .items?.[0];
-      if (
-        row?.snippet?.channelId !== channel ||
-        row?.snippet?.title !== title ||
-        row?.status?.privacyStatus !== "private"
-      )
-        throw Error(
-          "Choose a private playlist with the same title on the connected channel.",
+    checkTarget,
+    async verify(id, owner, title, expected) {
+      await checkTarget(id, owner, title);
+      let offset = 0,
+        pageToken = "";
+      do {
+        const page = await request("playlistItems", {
+          part: "snippet",
+          playlistId: id,
+          maxResults: "50",
+          ...(pageToken && { pageToken }),
+        });
+        if (
+          !Array.isArray(page.items) ||
+          (page.nextPageToken && !page.items.length)
+        )
+          throw Error("Incomplete YouTube playlist. Verify again later.");
+        for (const item of page.items) {
+          if (
+            offset >= expected.length ||
+            item.snippet?.position !== offset ||
+            item.snippet?.resourceId?.videoId !== expected[offset++]
+          )
+            throw new PlaylistMismatch(
+              "Playlist contents or order changed. Check YouTube before continuing.",
+            );
+        }
+        pageToken = page.nextPageToken;
+      } while (pageToken);
+      if (offset !== expected.length)
+        throw new PlaylistMismatch(
+          "Playlist is incomplete on YouTube. Verify again later.",
         );
     },
     async account() {
@@ -102,13 +144,49 @@ export function youtube(
         q: track.artist + " " + track.title,
       };
       const data = await request("search", params);
-      return data.items
+      const candidates = data.items
         .filter((item: any) => item.id?.videoId)
         .map((item: any) => ({
           id: item.id.videoId,
           title: plain(item.snippet.title),
           channel: plain(item.snippet.channelTitle),
         }));
+      if (candidates.length && (track.durationMs || track.album)) {
+        const details = await request("videos", {
+          part: "contentDetails,snippet",
+          id: candidates.map((c: { id: string }) => c.id).join(","),
+        }).catch((error: unknown) => {
+          throw new DetailsUnavailable(
+            error instanceof Error
+              ? error.message
+              : "Could not check durations.",
+            candidates,
+          );
+        });
+        for (const c of candidates) {
+          const row = details.items?.find(
+            (item: { id: string }) => item.id === c.id,
+          );
+          const parts = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(
+            row?.contentDetails?.duration,
+          );
+          if (parts)
+            c.durationMs =
+              (Number(parts[1] || 0) * 3600 +
+                Number(parts[2] || 0) * 60 +
+                Number(parts[3] || 0)) *
+              1000;
+          // Topic descriptions often contain the album on a separate line.
+          if (
+            track.album &&
+            row?.snippet?.description
+              ?.split(/\r?\n/)
+              .some((line: string) => line.trim() === track.album)
+          )
+            c.album = track.album;
+        }
+      }
+      return candidates;
     },
     async create(title) {
       const r = await request(
@@ -135,4 +213,12 @@ export function youtube(
       await request("videos/rate", { id, rating: "like" }, null);
     },
   };
+}
+
+export class DetailsUnavailable extends Error {
+  choices: Awaited<ReturnType<Destination["search"]>>;
+  constructor(message: string, choices: DetailsUnavailable["choices"]) {
+    super(message);
+    this.choices = choices;
+  }
 }

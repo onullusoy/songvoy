@@ -4,12 +4,30 @@ const db = new Promise<IDBDatabase>((resolve, reject) => {
   req.onsuccess = () => resolve(req.result);
   req.onerror = () => reject(req.error);
 });
-export async function save(value: unknown) {
+
+let key: CryptoKey | undefined;
+let queue = Promise.resolve();
+async function commit(json: string | null) {
+  let record;
+  if (json !== null) {
+    key ??= await crypto.subtle.generateKey(
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"],
+    );
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv },
+      key,
+      new TextEncoder().encode(json),
+    );
+    record = { data, iv, key, time: Date.now() };
+  } else key = undefined;
   const tx = (await db).transaction("session", "readwrite", {
     durability: "strict",
   });
   const store = tx.objectStore("session");
-  if (value) store.put({ value, time: Date.now() }, "current");
+  if (record) store.put(record, "current");
   else store.delete("current");
   return new Promise<void>((ok, fail) => {
     tx.oncomplete = () => ok();
@@ -18,6 +36,14 @@ export async function save(value: unknown) {
         Error("Local storage is full or unavailable. No further changes sent."),
       );
   });
+}
+
+// Snapshot synchronously, then serialize asynchronous encryption and strict commits.
+export function save(value: unknown) {
+  const json = value ? JSON.stringify(value) : null;
+  const saved = queue.then(() => commit(json));
+  queue = saved.catch(() => {});
+  return saved;
 }
 export async function restore() {
   const req = (await db)
@@ -28,9 +54,17 @@ export async function restore() {
     req.onsuccess = () => ok(req.result);
     req.onerror = () => fail(req.error);
   });
-  if (row && Date.now() - row.time > 28 * 86400000) {
+  if (!row) return;
+  if (Date.now() - row.time > 28 * 86400000) {
     await save(null);
     return;
   }
-  return row?.value;
+  if (row.value) return row.value; // v0.1 jobs are encrypted on next save.
+  const data = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: row.iv },
+    row.key,
+    row.data,
+  );
+  key = row.key;
+  return JSON.parse(new TextDecoder().decode(data));
 }

@@ -1,32 +1,60 @@
 # TuneFerry
 
-Switch platforms. Keep your music.
+**Switch platforms. Keep your music.**
 
-TuneFerry is a Chrome Manifest V3 prototype. It reads a Spotify account export on your device, finds candidates using the YouTube Data API, and lets you create private playlists and optionally like videos on the channel you confirm. Only items YouTube recognizes as music appear in YouTube Music. This is a private test build.
+A private Chrome Manifest V3 pilot for copying your own Spotify playlists to YouTube. No audio downloads, hosted server, analytics, ads or TuneFerry account. Only [content YouTube recognizes as music](https://support.google.com/youtubemusic/answer/7205933) appears in YouTube Music.
 
 ## Try it
 
-1. Open `chrome://extensions` in desktop Chrome. Enable Developer mode, select **Load unpacked**, and choose the extracted extension directory containing `manifest.json`.
-2. Open TuneFerry from the Extensions menu. **Try a sample** simulates the entire workflow offline.
-3. For an actual transfer, request **Account data** from [Spotify](https://www.spotify.com/account/privacy/). Load the ZIP or the playlist and library JSON files. TuneFerry requires no Spotify sign-in.
-4. Choose playlists that belong to you. Liked Songs starts unchecked. Select **Review matches**, then **Connect Google** using the authorized Chrome test account. Confirm the channel shown.
-5. Search in batches of 20. Review candidates, including any suggested selections. Ambiguous results default to Skip. The app searches music-category YouTube videos, so verify recordings and versions before confirming.
-6. Review counts and approve the changes. Likes apply to your YouTube account. Keep the tab open. If interrupted, return to the same browser profile. Check YouTube before retrying an uncertain operation.
+1. Extract `dist/tuneferry.zip` or use `dist/extension`. Open `chrome://extensions` in desktop Chrome, enable Developer mode and choose **Load unpacked**. Select the directory containing the manifest. The toolbar action opens a full tab.
+2. **Connect Spotify** appears first in a Spotify-enabled build. Approve access on Spotify. An existing session may save a sign-in step. Otherwise **Import files** accepts a [Spotify account export](https://www.spotify.com/account/privacy/) as ZIP or playlist and library JSON files. **Try sample** simulates all steps offline.
+3. Choose your own playlists. Direct import filters by owner ID and fetches items only for selected lists. Liked Songs starts off and stays separate from Select all. Selecting it requests saved tracks and proposes actual YouTube likes.
+4. Choose **Review matches**, then **Connect Google**. Check the displayed channel and workload before searching. Search up to 20 unique songs per batch. Inspect suggested recordings. Choose a video or skip each uncertain result. Entries without results are reported separately.
+5. **Review transfer** includes fully reviewed lists. Check the new playlists, entries and likes. Approve the batch explicitly. All newly created playlists are private. Transfer ready lists while others wait, then continue review. Duplicate playlist entries retain their order. Ratings are deduplicated by video ID.
+6. Keep the tab open. Pause between writes or return to the same browser profile. A second tab cannot run the job. Started lists and shared decisions are locked. If a response was lost, inspect YouTube before retrying. To recover a playlist creation, enter the URL of the empty private playlist on the original channel with the same title. If verification fails, recheck or leave that list alone and skip its remainder. Verification checks YouTube membership and order, not YouTube Music availability.
+7. **Download CSV** saves a local report including unresolved items and lookup links. Protect the file like your original export. **Disconnect Spotify** drops the active source session. **Clear data** removes progress. It does not undo remote actions. Starting over may create duplicates.
 
-Start with a short playlist. The [default project quota](https://developers.google.com/youtube/data/determine_quota_cost) is shared by all installations. It allows 100 search calls daily and 10,000 units for other operations. Each playlist creation and playlist entry costs 50 units. The app stops on quota errors and saves progress. Starting over creates new lists.
+## Build and verification
 
-## Development
+Use Node.js 22.23+ and npm. No API credentials are needed to run tests.
 
-Use Node.js 22.23 or newer and npm. Run `npm ci`, then `npm run build`. The output is `dist/extension`, `dist/tuneferry.zip`, and an offline preview in `dist/web`. No backend or database server is needed.
+```sh
+npm ci
+npm run typecheck
+npm test
+npm run build
+# Install an extension-capable browser once, or set CHROMIUM to its binary.
+npx playwright install chromium
+npm run test:ui
+npm run test:package
+git diff --check
+```
 
-For a Google-enabled build, enable YouTube Data API v3 and configure a Chrome extension OAuth client with the ID from the unpacked extension. Allow your test account. Set `GOOGLE_CHROME_CLIENT_ID` in an ignored `.env.local` file before building. This public identifier is visible in the manifest. Never supply a client secret, cookies, or service credentials. Without the client ID only local import and the simulation are available.
+The UI tests use disposable profiles and fictional inputs. The connected flow uses a separate build under `artifacts/fixture`, mocked identity and intercepted provider requests. Never distribute it. Test coverage includes a 65-playlist library with 800 saved tracks and 2,300 unique songs, same-name playlists, quota interruption, reload, two tabs, approval, ordered writes and CSV export. No live OAuth or personal migration is part of the test suite.
 
-Run `npm run typecheck` and `npm test`. For browser tests install Chromium using `npx playwright install chromium` or point `CHROMIUM` to an extension-capable binary. Run `npm run test:ui` after building. Browser tests use an isolated profile, fictional inputs and mocked identity and API calls.
+| Output | Use |
+| --- | --- |
+| `dist/extension/`, `dist/tuneferry.zip` | Unpacked Chrome pilot with the development public key |
+| `dist/web/index.html` | Local file import and offline simulation only |
+| `dist/tuneferry-store.zip` | Draft upload with root manifest, icons and no development key |
+| `dist/store/` | Four 1280 × 800 screenshots, 440 × 280 promo, icon, listing, privacy HTML and CSS after UI and package checks |
+| `dist/SHA256SUMS` | Checksums for both ZIPs after package checks |
 
-## Data handling
+## Provider setup for maintainers
 
-The original archive stays local. The selected Spotify title and artist go to YouTube when searching. The extension sends the playlist names, video IDs and approved actions directly to Google. Chrome manages OAuth credentials. No password collection, telemetry, browser history or cookie access. Imported data, matches and progress are stored in IndexedDB. Clear local data deletes the current job and clears cached extension authorization. It does not undo remote actions or revoke [Google account access](https://myaccount.google.com/permissions). Old jobs expire on reopening after 28 days of inactivity.
+Set only public OAuth client identifiers in ignored `.env.local` before building. Never bundle secrets, refresh tokens, cookies, account exports or real-library screenshots. Missing configuration disables the corresponding integration and removes its hosts. Users never enter API keys.
 
-## Portability
+- **Spotify** — Set `SPOTIFY_CLIENT_ID` to the registered public client ID. The exact unpacked callback is `https://bbblfhbmiagjhifglgckddiejejbkoge.chromiumapp.org/spotify`. [Chrome Identity](https://developer.chrome.com/docs/extensions/reference/api/identity) opens [Authorization Code with PKCE](https://developer.spotify.com/personal/documentation/web-api/concepts/authorization-code-pkce-flow). The [read scopes](https://developer.spotify.com/personal/documentation/web-api/concepts/scopes) are `playlist-read-private`, `playlist-read-collaborative` to include owned collaborative lists and `user-library-read` for optional saved songs. Saved tracks are fetched only on selection. A fresh grant after expiry must match the original immutable account ID. The [transfer policy](https://developer.spotify.com/personal/documentation/policy) limits use to personal data and the user's own playlists.
+- **Google** — Keep the existing TuneFerry project `mixferry-app-261229` in testing. YouTube Data API v3 must be enabled. Set `GOOGLE_CHROME_CLIENT_ID` to the Chrome OAuth client for the exact extension ID. The development public key fixes that ID at `bbblfhbmiagjhifglgckddiejejbkoge`. Add only authorized test users. The extension requests the YouTube force-ssl scope for playlist writes and optional ratings. The same access token is bound to the verified channel for a batch.
+- **Capacity** — The project's daily limits are 100 search calls and 10,000 general units shared by all installations. [Each playlist creation, insertion and rating costs 50 units](https://developers.google.com/youtube/data/determine_quota_cost). Reads consume additional units. A cold library of 2,300 songs needs at least 23 daily search allocations. A quota error stops automatic work. Never use extra projects to bypass quotas.
 
-The importer and transfer engine are independent of Chrome. The YouTube adapter accepts an authorization function. The web preview supports local import and sample mode. Web and desktop releases need their own OAuth configuration and packaging. The development public key fixes the unpacked test ID. Check the store-assigned ID, OAuth verification, privacy disclosure, quotas and distribution requirements before publishing.
+## Privacy and release boundary
+
+Read the [bundled privacy disclosure](extension/privacy.html) and [listing copy](store/listing.md). One local job is saved in IndexedDB. New saves use AES-GCM with a non-exportable key in the same profile. This does not isolate a job from other users of that profile. Legacy jobs retain their decisions. Jobs expire on opening after 28 inactive days. The source and transfer engine are independent of Chrome authorization. Desktop packaging and browser OAuth for the standalone preview are future work.
+
+The upload ZIP is for a **draft**. It is not a verified production OAuth build. Preserve the private repository, testing status and billing settings. Do not upload, publish or change registrations without separate authorization.
+
+1. For a live pilot, confirm the registered development ID and approved accounts. Use a short dedicated playlist only with explicit write permission. Check privacy, order and YouTube Music visibility. Real likes and deletion require separate permission.
+2. After permission for a draft upload, obtain the store ID. Register the matching Chrome OAuth client and exact Spotify callback before rebuilding. An unpacked client cannot be assumed to work under the store ID. Test the final package with the registered identity.
+3. [Spotify Personal](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers) requires Premium for the owner and permits up to five additional users. Obtain Business approval for wider direct access or omit the Spotify client and distribute the file path only. Complete Google OAuth verification and [quota review](https://developers.google.com/youtube/data/guides/quota_and_compliance_audits) before wider distribution.
+4. Host the privacy page and CSS at an approved public HTTPS URL. Complete [Chrome Web Store disclosures](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) and provide reviewer access, support contact and [listing images](https://developer.chrome.com/docs/webstore/images). Regenerate screenshots and adjust the listing for the integrations in the final build. Submission and release remain separate owner decisions.

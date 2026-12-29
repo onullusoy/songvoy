@@ -5,12 +5,20 @@ export type Track = {
   artist: string;
   album?: string;
   uri?: string;
+  durationMs?: number;
+  legacyKey?: string;
 };
 export type Collection = {
   name: string;
   liked: boolean;
   tracks: Track[];
   skipped: number;
+  sourceId?: string;
+  size?: number;
+  loaded?: boolean;
+  reasons?: Partial<
+    Record<"malformed" | "local" | "unavailable" | "unsupported", number>
+  >;
 };
 
 const MiB = 1024 * 1024;
@@ -87,7 +95,14 @@ function readTrack(item: unknown): Track | undefined {
     sourceUri?.startsWith("spotify:local:")
       ? sourceUri
       : undefined;
-  return { title, artist, ...(album && { album }), ...(uri && { uri }) };
+  const durationMs = track.duration_ms ?? track.durationMs;
+  return {
+    title,
+    artist,
+    ...(album && { album }),
+    ...(uri && { uri }),
+    ...(typeof durationMs === "number" && durationMs > 0 && { durationMs }),
+  };
 }
 
 function basename(path: string): string {
