@@ -6,16 +6,16 @@
 
 | Version | Who can use it | How it works |
 | --- | --- | --- |
-| **[Automatic beta ↓](https://github.com/onullusoy/songvoy/releases/download/v0.4.0-beta.1/songvoy-automatic.zip)** | Approved Google testers | Matches songs and creates private YouTube playlists after your approval. |
+| **[Automatic beta ↓](https://github.com/onullusoy/songvoy/releases/download/v0.5.0-beta.1/songvoy-automatic.zip)** | Approved Google testers | Matches songs and creates private YouTube playlists after your approval. |
 | [Manual guide ↓](https://github.com/onullusoy/songvoy/releases/latest/download/songvoy-chrome.zip) | Everyone | Opens a search for each song. You add tracks yourself and SongVoy saves your place. |
 
 Extract the **extension ZIP** to a folder you can keep. In Chrome 120+, open `chrome://extensions`, enable **Developer mode**, then choose **Load unpacked** and select the folder containing `manifest.json`. Open SongVoy and choose **Try sample** for an offline walkthrough.
 
-## Transfer your playlists
+## Automatic transfer
 
 1. **Import.** Request **Account data** in [Spotify privacy settings](https://www.spotify.com/account/privacy/). Open the **Spotify ZIP** directly in SongVoy, or select the playlist and library JSON files.
-2. **Match.** Pick your playlists, choose **Automatic transfer** and connect Google. Check the destination channel, then click **Match all**. Review uncertain recordings or skip them together.
-3. **Approve.** Choose **Review transfer** and check the counts. Click **Start transfer** to create the playlists. Liked Songs is optional and applies real YouTube likes.
+2. **Match.** Choose your playlists in gallery or list view. Select **Automatic transfer** and connect Google. Check the destination channel, then click **Match all**. Review uncertain recordings or skip them together.
+3. **Approve.** Choose **Review transfer** and check the counts. Tick the approval box and click **Start transfer** to create the playlists. Liked Songs is optional and applies real YouTube likes.
 
 <p align="center">
   <img src="docs/playlists.png" width="340" alt="Selecting three playlists with 26 tracks in the automatic beta">

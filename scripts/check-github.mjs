@@ -40,6 +40,7 @@ assert.equal(
 );
 assert.equal(unpack("LICENSE"), await readFile("LICENSE", "utf8"));
 if (automatic) {
+  assert.equal(manifest.version_name, manifest.version + "-beta.1");
   assert.deepEqual(manifest.permissions, ["identity"]);
   assert.deepEqual(manifest.host_permissions, [
     "https://youtube.googleapis.com/*",

@@ -140,7 +140,7 @@ try {
         mimeType: "application/zip",
         buffer: Buffer.from(archive),
       });
-      await page.getByText("First ferry").waitFor();
+      await page.getByRole("checkbox", { name: /First ferry/ }).waitFor();
       assert(
         await page
           .locator("label.row")
