@@ -82,13 +82,11 @@ export async function checkAutomatic(page, click, screen) {
       }),
     ),
   });
-  await page
-    .locator("#files")
-    .setInputFiles({
-      name: "spotify.zip",
-      mimeType: "application/zip",
-      buffer: Buffer.from(zip),
-    });
+  await page.locator("#files").setInputFiles({
+    name: "spotify.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zip),
+  });
   await page.getByText("Automatic transfer").waitFor();
   await screen("choose");
   await click("review");
@@ -107,6 +105,7 @@ export async function checkAutomatic(page, click, screen) {
   await click("confirm");
   assert.deepEqual(writes, []);
   assert(await page.locator('[data-act="transfer"]').isDisabled());
+  await page.getByText("25 tracks", { exact: true }).waitFor();
   await page.locator("#confirm").check();
   await screen("confirm");
   await click("transfer");

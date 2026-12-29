@@ -25,7 +25,10 @@ try {
   page.on("pageerror", (err) => errors.push(err.message));
   page.on("dialog", (d) => d.accept());
   page.setDefaultTimeout(5000);
-  const click = (id) => page.locator('[data-act="' + id + '"]').click();
+  const click = async (id) => {
+    await page.locator('[data-act="' + id + '"]').click();
+    await page.locator("[role=status]").waitFor({ state: "hidden" });
+  };
   const screen = async (name) => {
     assert(
       await page.evaluate(
@@ -123,13 +126,31 @@ try {
       await click("demo");
       await page.getByText("3 selected").waitFor();
       await screen(label + "-choose");
+      const likes = page.locator("label.liked input");
+      const fourth = page.locator('[data-list="3"]');
+      await click("list");
+      assert(
+        await page
+          .getByRole("button", { name: "List view", pressed: true })
+          .isVisible(),
+      );
+      assert(!(await fourth.isChecked()));
+      await fourth.focus();
+      await page.keyboard.press("Space");
+      await page.getByText("4 selected").waitFor();
+      await screen(label + "-list");
+      await click("gallery");
+      assert(await fourth.isChecked());
+      assert(!(await likes.isChecked()));
       await click("all");
+      assert(await page.locator('[data-act="review"]').isDisabled());
       await click("all");
-      assert(!(await page.locator('[data-list="3"]').isChecked()));
-      await page.locator('[data-list="3"]').check();
+      assert(!(await likes.isChecked()));
+      await likes.check();
       await click("all");
-      assert(await page.locator('[data-list="3"]').isChecked());
+      assert(await likes.isChecked());
       await click("all");
+      await fourth.uncheck();
       await click("review");
       await page.getByText("12 matched").waitFor();
       await page.locator("select").first().selectOption("");

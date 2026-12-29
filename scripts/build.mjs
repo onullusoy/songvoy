@@ -73,12 +73,13 @@ const hosts = [
     ? ["https://api.spotify.com", "https://accounts.spotify.com"]
     : []),
 ];
+const { version } = JSON.parse(await readFile("package.json", "utf8"));
 const manifest = {
   manifest_version: 3,
   minimum_chrome_version: "120",
   name: automatic ? "SongVoy · Automatic beta" : "SongVoy",
-  ...(automatic ? { version_name: "0.4.0-beta.1" } : {}),
-  version: JSON.parse(await readFile("package.json", "utf8")).version,
+  ...(automatic ? { version_name: version + "-beta.1" } : {}),
+  version,
   description: !client
     ? "Open your Spotify export locally and follow a song-by-song guide to rebuild your playlists in YouTube Music."
     : "Move your own Spotify playlists to private YouTube playlists. Review matches and choose whether to transfer likes.",
@@ -147,9 +148,9 @@ if (!fixture) {
   } else {
     await pack("songvoy.zip", { ...manifest, key });
     await pack("songvoy-store.zip", manifest);
-    await mkdir(root + "web", { recursive: true });
+    await mkdir(root + "web/icons", { recursive: true });
     await compile(root + "web/app.js", "");
-    for (const file of [...pages, "fflate-license.txt"])
+    for (const file of [...pages, "icons/32.png", "fflate-license.txt"])
       await copyFile(dir + file, root + "web/" + file);
   }
 }

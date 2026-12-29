@@ -1,3 +1,15 @@
+import {
+  arrow,
+  check,
+  esc,
+  heart,
+  logo,
+  plates,
+  route,
+  rows,
+  sleeve,
+  tiles,
+} from "./art.ts";
 import { importSpotify, type Collection, type Track } from "./archive.ts";
 import {
   abandon,
@@ -54,12 +66,6 @@ let state = fresh(),
   filter = "",
   consent = false;
 const app = document.querySelector<HTMLElement>("#app")!;
-const esc = (x: string) =>
-  x
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 declare const GOOGLE_ENABLED: boolean;
 declare const GUIDE_ONLY: boolean;
 declare const AUTOMATIC_PREVIEW: boolean;
@@ -124,22 +130,12 @@ async function destination() {
   throw Error("Google access is disabled in this build.");
 }
 const persist = () => save(state.step === 1 ? null : state);
-const logo =
-  '<svg viewBox="0 0 32 32" width="36" height="36" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"><path d="M3 19V7l7 8 6-10 6 10 7-8v12M3 23q4-4 9 0t9 0 8 0M5 28q4-3 8 0t8 0 6 0"/></svg>';
-const icon = (i: number, liked: boolean) =>
-  '<span class="cover c' +
-  (liked ? 3 : i % 3) +
-  '">' +
-  (liked ? "♥" : "") +
-  "</span>";
-const action = (id: string, label: string, disabled = false) =>
-  '<button class="primary" data-act="' +
-  id +
-  '" ' +
-  (disabled || busy ? "disabled" : "") +
-  ">" +
-  label +
-  '<span aria-hidden="true">→</span></button>';
+app.insertAdjacentHTML("beforebegin", plates);
+let layout: "gallery" | "list" = "gallery";
+const icon = (i: number, liked: boolean, name = "") =>
+  liked ? '<span class="heart">' + heart + "</span>" : sleeve(i, name);
+const action = (id: string, label: string, disabled = false, detail = "") =>
+  `<button class="primary" data-act="${id}" ${disabled || busy ? "disabled" : ""}>${label}<span>${detail}${arrow}</span></button>`;
 const link = (id: string, label: string) =>
   '<button class="link" data-act="' +
   id +
@@ -148,60 +144,89 @@ const link = (id: string, label: string) =>
   ">" +
   label +
   "</button>";
-const route =
-  '<div class="route"><span><i></i>Spotify</span><b></b>→<span><i></i>YouTube Music</span></div>';
 const ticket = (body: string) => '<div class="ticket">' + body + "</div>";
 function preview(): Collection[] {
-  return [
-    "Late Ferry Home",
-    "Kitchen Radio",
-    "Rainy Platform",
-    "Liked Songs",
-  ].map((name, i) => ({
+  const albums = [
+    ["Pacific Drive", "Pearl Current", "Sundown", "Over the Bay", "Old Pier"],
+    ["Sunday Vinyl", "Cedar Street", "Side A", "Cotton Blue", "Second Hand"],
+    [
+      "Midnight Jazz",
+      "July & May",
+      "After Hours",
+      "In the Booth",
+      "Last Train",
+    ],
+    [
+      "Slow Mornings",
+      "Tiny Cabin",
+      "First Light",
+      "Sunday Paper",
+      "Quiet Hours",
+    ],
+    ["Liked Songs", "New Harbor", "Fast Lane", "Neighbors", "Home Again"],
+  ];
+  return albums.map(([name, artist, ...titles]) => ({
     name,
-    liked: i === 3,
+    liked: name === "Liked Songs",
     skipped: 0,
-    tracks: ["Sundown", "Over the Bay", "Old Pier"].map((title, j) => ({
-      artist: ["Pearl Current", "Cedar Street", "July & May", "Tiny Cabin"][i],
-      title,
-      album: "Volume " + (j + 1),
-    })),
+    tracks: titles.map((title) => ({ artist, title, album: name })),
   }));
 }
 function importView() {
-  return `<h1>Switch platforms.<br>Keep your music.</h1>${route}
-  ${
-    source
-      ? "<p>Read your profile and your own playlists. Liked Songs are read only if you select them. Your Spotify library stays unchanged.</p>" +
-        action("spotify", "Connect Spotify")
-      : "<p>Import your Spotify export to choose playlists and liked songs. No Spotify Premium subscription needed.</p>"
-  }
-  <label class="drop ${source ? "" : "file-first"}" id="drop"><input id="files" type="file" accept=".zip,.json" multiple ${busy ? "disabled" : ""}>
-  <strong>Import files</strong><small>Choose or drop your ZIP or playlist and library JSON files</small></label>
-  <p>Need your files? Request <strong>Account data</strong> in <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify privacy settings ↗</a>. When it arrives, import the ZIP without extracting it.</p>
-  <p>${AUTOMATIC_PREVIEW ? "Automatic beta · Only approved Google test accounts can connect. SongVoy matches your songs and adds them to private YouTube playlists after you approve." : ready() ? "Your archive and saved progress stay on this device." : "Open one search at a time and add songs yourself in YouTube Music. SongVoy keeps your place on this device."}</p>
+  const mode = AUTOMATIC_PREVIEW
+    ? "<strong>Automatic beta</strong> · Only approved Google test accounts can connect. Review matches before SongVoy creates private playlists."
+    : ready()
+      ? "Review matches before SongVoy creates private playlists on your YouTube channel."
+      : "<strong>Manual guide</strong> · Search YouTube Music one track at a time. You add each song and SongVoy saves your place.";
+  return `<div class="intro"><div class="records" aria-hidden="true">${sleeve(2)}${sleeve(1)}${sleeve(0)}</div>
+  <h1>Move your playlists</h1>${route}</div>
+  ${source ? "<p>Read your profile and your own playlists. Liked Songs are read only if you select them. Your Spotify library stays unchanged.</p>" + action("spotify", "Connect Spotify") : ""}
+  <label class="drop" id="drop"><input id="files" type="file" accept=".zip,.json" multiple ${busy ? "disabled" : ""}>
+  <span class="primary">Import files${arrow}</span><small>Choose or drop your Spotify ZIP or JSON files</small></label>
+  <p>${mode}</p>
+  <details><summary>How do I get my files?</summary><p>Request <strong>Account data</strong> in <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify privacy settings ↗</a>. Import the ZIP as it arrives, or choose your playlist and library JSON files. No Premium needed.</p></details>
   ${ticket('<div class="tools">' + link("demo", "Try sample") + "<small>No sign-in needed</small></div>")}`;
 }
 function quantity(n: number, noun: string, plural = noun + "s") {
   return n + " " + (n === 1 ? noun : plural);
 }
-function allChosen() {
-  return state.job.source.every((l, i) => l.liked || state.chosen.includes(i));
+function allChosen(selected = new Set(state.chosen)) {
+  return state.job.source.every((l, i) => l.liked || selected.has(i));
 }
 function chooseView() {
   const { job, chosen } = state,
-    picks = job.source.filter((_, i) => chosen.includes(i));
+    selected = new Set(chosen),
+    picks = job.source.filter((_, i) => selected.has(i));
   const automatic = ready() || (state.demo && !GUIDE_ONLY);
   const size = (l: Collection) =>
     l.loaded === false ? l.size : l.tracks.length;
   const count = picks.reduce((n, l) => n + (size(l) || 0), 0);
   const skipped = picks.reduce((n, l) => n + l.skipped, 0);
-  return `<h1>What’s coming<br>with you?</h1>${route}
- ${state.spotify ? "<p>Spotify · <strong>" + esc(state.spotify.name) + "</strong></p>" : ""}
- <div class="tools">${job.source.some((l, i) => !l.liked && !started(job, i)) ? link("all", allChosen() ? "Clear playlists" : "Select all") : ""}<small>${quantity(job.source.length, "collection")}</small></div>
- <div class="lists">${job.source.map((l, i) => `<label class="row"><input type="checkbox" data-list="${i}" ${chosen.includes(i) ? "checked" : ""} ${busy || started(job, i) ? "disabled" : ""}>${icon(i, l.liked)}<span>${esc(l.name)}${l.liked ? "<small>Optional YouTube likes</small>" : ""}</span><small>${started(job, i) ? "Locked" : (size(l) ?? "Opt in")}</small></label>`).join("")}</div>
- ${skipped ? "<p>" + skipped + " items skipped at import.</p>" : ""}
- ${ticket('<div class="tools"><span>' + picks.length + " selected</span><span>" + quantity(count, "track") + (picks.some((l) => l.liked && size(l) === undefined) ? " + likes" : "") + "</span></div>" + action("review", automatic ? (AUTOMATIC_PREVIEW && !state.demo ? "Automatic transfer" : "Review matches") : "Start guide", !picks.length) + (automatic && !state.demo && !hasWrites() && count ? link("guide", "Manual guide") : ""))}`;
+  const available = job.source.some((l, i) => !l.liked && !started(job, i));
+  const mode = (id: typeof layout, label: string, glyph: string) =>
+    `<button data-act="${id}" aria-label="${label}" aria-pressed="${layout === id}" ${busy ? "disabled" : ""}>${glyph}</button>`;
+  const items = job.source.map((l, i) => {
+    const locked = started(job, i);
+    const n = size(l);
+    return `<label class="row ${l.liked ? "liked" : "playlist"}">
+      <input type="checkbox" data-list="${i}" ${selected.has(i) ? "checked" : ""} ${busy || locked ? "disabled" : ""}>
+      ${icon(i, l.liked, l.name)}
+      <span class="caption"><b dir="auto">${esc(l.name)}</b><small>${locked ? "Locked" : n === undefined ? "Opt in" : quantity(n, "track")}${l.liked ? " · Optional" : ""}</small></span>
+      <span class="tick" aria-hidden="true">${l.liked ? "" : check}</span></label>`;
+  });
+  const playlists = items.filter((_, i) => !job.source[i].liked);
+  const likes = items.filter((_, i) => job.source[i].liked);
+  const total =
+    quantity(count, "track") +
+    (picks.some((l) => l.liked && size(l) === undefined) ? " + likes" : "");
+  return `<h1>Your playlists</h1>${route}
+  ${state.spotify ? "<p>Spotify · <strong>" + esc(state.spotify.name) + "</strong></p>" : ""}
+  <div class="tools selection">${available ? link("all", allChosen(selected) ? "Clear playlists" : "Select all") : ""}<small aria-live="polite">${picks.length} selected</small>
+  ${playlists.length ? '<div class="modes">' + mode("gallery", "Gallery view", tiles) + mode("list", "List view", rows) + "</div>" : ""}</div>
+  ${playlists.length ? `<div class="lists ${layout}">${playlists.join("")}</div>` : ""}
+  ${likes.join("")}
+  ${skipped ? "<p>" + skipped + " items skipped at import.</p>" : ""}
+  ${ticket(action("review", automatic ? (AUTOMATIC_PREVIEW && !state.demo ? "Automatic transfer" : "Review matches") : "Start guide", !picks.length, total) + (automatic && !state.demo && !hasWrites() && count ? link("guide", "Manual guide") : ""))}`;
 }
 function selectedLists() {
   return state.job.source.filter((_, i) => included(state.job, i));
@@ -272,7 +297,18 @@ function summary() {
     .filter(([, n]) => n)
     .map(([k, n]) => n + " " + k)
     .join(", ");
-  const counts = `<p class="counts">${waiting} waiting · ${undecided} to review · ${unmatched} unmatched · ${skipped + missed} skipped · ${job.rejected ? 1 : 0} rejected · ${done - missed} completed${details ? "<br>Import skips: " + esc(details) : ""}</p>`;
+  const skippedCount = skipped + missed;
+  const statuses = [
+    waiting && waiting + " waiting",
+    undecided && undecided + " to review",
+    unmatched && unmatched + " unmatched",
+    skippedCount && skippedCount + " skipped",
+    job.rejected && "1 rejected",
+    done > missed && done - missed + " completed",
+  ].filter(Boolean);
+  const counts = statuses.length
+    ? `<p class="counts">${statuses.join(" · ")}${details ? "<br>Import skips: " + esc(details) : ""}</p>`
+    : "";
   return {
     counts,
     readyLists,
@@ -305,8 +341,8 @@ function guideView(guide: Guide) {
   const instruction = list.liked
     ? "Like the recording you want in YouTube Music, then return here."
     : "Add the recording to this playlist in YouTube Music, then return here. Choose Private if you create it.";
-  return `<h1>One song at a time.</h1>${counts}
-    <div class="row">${icon(i, list.liked)}<span>${esc(list.name)}<small>Collection ${i + 1} of ${lists.length}</small></span><small>${offset + 1} / ${list.tracks.length}</small></div>
+  return `<h1>Manual guide</h1>${counts}
+    <div class="row">${icon(state.job.source.indexOf(list), list.liked, list.name)}<span>${esc(list.name)}<small>Collection ${i + 1} of ${lists.length}</small></span><small>${offset + 1} / ${list.tracks.length}</small></div>
     <div class="match guide-song" aria-live="polite"><strong>${esc(song.title)}</strong><small>${esc(song.artist)}${song.album ? " · " + esc(song.album) : ""}</small></div>
     ${
       state.demo
@@ -338,7 +374,7 @@ function reviewView() {
     (n, l) => n + l.tracks.length + Number(!l.liked),
     0,
   );
-  return `<h1>Check your<br>matches.</h1>${route}
+  return `<h1>Review matches</h1>${route}
  ${
    demo
      ? "<p>Sample matches only. No account changes.</p>"
@@ -352,9 +388,10 @@ function reviewView() {
      ? `<div class="tools"><small>${searched} / ${all.length} searched</small>${searched < all.length && !busy ? (canProceed ? link : action)("search", searched ? "Resume search" : "Match all") : ""}</div>
  ${stats.counts}
  ${uncertain && !busy ? `<div class="notice"><p>Choose recordings for ${quantity(uncertain, "uncertain match", "uncertain matches")} or skip them together. You can change these choices before transfer.</p>${link("skip-uncertain", "Skip uncertain")}</div>` : ""}
- ${canProceed ? action("confirm", "Review transfer") : ""}
- <div class="tools"><small>${picked} matched · ${stats.readyLists} ready</small>${link("report", "Download CSV")}</div>
+ ${canProceed ? action("confirm", "Review transfer") : searched === all.length && !uncertain && !busy ? '<p class="notice">No tracks are ready to transfer. Choose a recording below or go back to your playlists.</p>' : ""}
+ <div class="tools"><small>${picked} matched · ${quantity(stats.readyLists, "collection")} ready</small>${link("report", "Download CSV")}</div>
  <label class="check"><input type="checkbox" id="filter" ${filter ? "checked" : ""}>Unmatched only</label>
+ ${!indexes.length && filter ? "<p>All tracks have a match.</p>" : ""}
  ${indexes
    .slice(page * 10, page * 10 + 10)
    .map((i) => choices(all[i], i, locked.has(key(all[i]))))
@@ -387,7 +424,7 @@ function recovery(job: Transfer) {
 function transferView() {
   const { job, demo, finished } = state;
   const stats = summary();
-  const rows = job.source
+  const collectionRows = job.source
     .map((l, i) => {
       if (!included(job, i)) return "";
       const target = job.targets[i],
@@ -401,8 +438,10 @@ function transferView() {
             ? "Verified"
             : !n
               ? "Skipped"
-              : (job.cursors[i] || 0) + " / " + n;
-      return `<div class="row">${icon(i, l.liked)}<span>${target ? '<a target="_blank" rel="noreferrer" href="https://www.youtube.com/playlist?list=' + encodeURIComponent(target) + '">' + name + " ↗</a>" : name}</span><small>${status}</small></div>`;
+              : !busy && !started(job, i)
+                ? quantity(n, l.liked ? "like" : "track")
+                : (job.cursors[i] || 0) + " / " + n;
+      return `<div class="row">${icon(i, l.liked, l.name)}<span>${target ? '<a target="_blank" rel="noreferrer" href="https://www.youtube.com/playlist?list=' + encodeURIComponent(target) + '">' + name + " ↗</a>" : name}</span><small>${status}</small></div>`;
     })
     .join("");
   const locked = !!(job.pending || job.rejected);
@@ -419,9 +458,9 @@ function transferView() {
   );
   const next =
     !stats.remaining && !stats.verify && (stats.waiting || stats.undecided);
-  return `<h1>${finished ? (demo ? "Sample complete." : stats.missed || job.abandoned?.length ? "Finished with skips." : "Transfer complete.") : busy ? "Transferring…" : next ? "Batch complete." : "Ready to go?"}</h1>
+  return `<h1>${finished ? (demo ? "Sample complete." : stats.missed || job.abandoned?.length ? "Finished with skips." : "Transfer complete.") : busy ? "Transferring…" : next ? "Batch complete." : "Review transfer"}</h1>
  ${route}<p>${demo ? "Sample only. Nothing will be sent." : "YouTube channel · <strong>" + esc(job.account!.name) + "</strong>. Playlists are private. Only music recognized by YouTube will appear in YouTube Music."}</p>
- <div class="lists">${rows}</div>${stats.counts}
+ <div class="lists">${collectionRows}</div>${stats.counts}
  ${job.conflict !== undefined ? '<p class="notice">Could not verify “' + esc(job.source[job.conflict].name) + "”. Verify again or stop writing to this playlist and leave it as it is.</p>" + link("abandon", "Skip playlist") : ""}
  ${ticket(`<div class="tools"><span>${finished ? (demo ? "Simulation · " : Object.keys(job.targets).length + " created · ") + quantity(sentLikes, "like") : quantity(stats.creates, "new playlist") + " · " + quantity(stats.likes, "like")}</span>${link("report", "Download CSV")}</div>
  ${
@@ -456,16 +495,24 @@ function draw() {
   const main = state.guide
     ? guideView(state.guide)
     : [importView, chooseView, reviewView, transferView][state.step - 1]();
-  app.innerHTML = `<article><header>${logo}SongVoy<small>${state.demo ? "SAMPLE · " : ""}0${state.step} / 04</small></header>
- <div class="progress">${[1, 2, 3, 4].map((n) => '<i class="' + (n <= state.step ? "lit" : "") + '"></i>').join("")}</div>
+  const changed =
+    app.querySelector("article")?.dataset.step !== String(state.step);
+  app.innerHTML = `<article data-step="${state.step}"><header>${logo}<small>${state.demo ? "Sample · " : ""}<strong>0${state.step}</strong> / 04</small></header>
  ${warning ? '<p role="alert">' + esc(warning) + "</p>" : ""}
  ${state.job.quota && !state.guide && !warning ? '<p class="notice">' + esc(state.job.quota) + "</p>" : ""}
  ${busy ? '<div class="tools" role="status">' + esc(progress || "Working…") + '  <button class="link" data-act="pause">Pause</button></div>' : ""}
  ${main}</article>
  <footer>${back ? link("back", "← Back") : "<span>Runs on this device</span>"}${state.step > 1 ? (state.spotify && spotifyActive ? link("disconnect", "Disconnect Spotify") : "") + link("reset", "Clear data") : ""}<a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a></footer>`;
   const list = document.querySelector(".lists");
-  if (list) list.scrollTop = old;
-  if (focus && !busy)
+  if (changed) {
+    window.scrollTo(0, 0);
+    const title = app.querySelector("h1");
+    if (title && state.step > 1) {
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+    }
+  } else if (list) list.scrollTop = old;
+  if (focus && !busy && !changed)
     document.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
 }
 async function task(fn: () => Promise<void>) {
@@ -554,6 +601,17 @@ app.ondrop = (e) => {
 app.onclick = (e) => {
   const id = (e.target as Element).closest("button")?.dataset.act;
   if (!id) return;
+  if (id === "gallery" || id === "list") {
+    layout = id;
+    const container = app.querySelector(".lists");
+    if (container) container.className = "lists " + layout;
+    app
+      .querySelectorAll<HTMLElement>(".modes button")
+      .forEach((button) =>
+        button.setAttribute("aria-pressed", String(button.dataset.act === id)),
+      );
+    return;
+  }
   if (id === "pause") {
     stop = true;
     controller.abort();
@@ -607,6 +665,7 @@ app.onclick = (e) => {
       }
       case "demo":
         useSource(preview(), true);
+        state.chosen = [0, 1, 2];
         break;
       case "all": {
         const clear = allChosen();

@@ -3,63 +3,39 @@
   <meta charset="utf-8" />
   <title>SongVoy</title>
   <style>
-    * {
-      box-sizing: border-box;
-    }
     body {
       margin: 0;
-      width: 440px;
-      height: 280px;
-      background: #172945;
-      display: grid;
-      place-items: center;
-      color: #172945;
-      font: 800 28px/1 system-ui;
-    }
-    main {
-      width: 392px;
-      background: #fbf5e9;
-      padding: 18px 22px 23px;
-      border-radius: 20px;
-      transform: rotate(-3deg);
-    }
-    header {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      letter-spacing: -1.4px;
-      margin-left: -7px;
+      background: #121414;
+      overflow: hidden;
     }
     img {
-      width: 58px;
-      height: 58px;
+      display: block;
+      width: 940px;
+      margin: -4px 0 0 -18px;
     }
-    aside {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      margin-left: auto;
+    .sleeve {
+      position: absolute;
+      width: 320px;
+      height: 280px;
+      top: 0;
+      left: 267px;
+      transform: rotate(12deg);
+      overflow: hidden;
     }
-    i {
-      width: 23px;
-      height: 5px;
-      border-radius: 4px;
-      background: #ff714f;
+    .sleeve img {
+      margin: 24px 0 0 -580px;
     }
-    section {
-      margin-top: 11px;
-      padding-top: 15px;
-      border-top: 2px dashed #17294555;
-      font-size: 36px;
-      line-height: 1.04;
-      letter-spacing: -2px;
+    .brand {
+      width: 270px;
+      overflow: hidden;
+    }
+    .brand img {
+      width: 458px;
+      margin: 68px 0 0 0;
     }
   </style>
-  <main>
-    <header>
-      <img src="../extension/icons/128.png" alt="" />SongVoy
-      <aside><i></i><i></i><i></i><i></i></aside>
-    </header>
-    <section>Switch platforms.<br />Keep your music.</section>
-  </main>
+  <div class="brand">
+    <img src="../docs/songvoy.svg" alt="SongVoy · Spotify to YouTube Music" />
+  </div>
+  <div class="sleeve"><img src="../docs/songvoy.svg" alt="" /></div>
 </html>
