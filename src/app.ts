@@ -1,3 +1,7 @@
+import { browse, defaultLibrary, size, toggleResults } from "./library.ts";
+import { openSelection } from "./inspect.ts";
+import { Decisions } from "./decisions.ts";
+import { renderReview } from "./review.ts";
 import {
   arrow,
   check,
@@ -10,7 +14,7 @@ import {
   sleeve,
   tiles,
 } from "./art.ts";
-import { importSpotify, type Collection, type Track } from "./archive.ts";
+import { importSpotify, type Collection } from "./archive.ts";
 import {
   abandon,
   isSkipped,
@@ -99,6 +103,11 @@ const source =
     : undefined;
 let controller = new AbortController();
 let progress = "";
+function showProgress(message: string) {
+  progress = message;
+  const label = app.querySelector("[data-progress]");
+  if (label) label.textContent = message;
+}
 let spotifyActive = false;
 function hasWrites() {
   const job = state.job;
@@ -125,12 +134,15 @@ function download() {
 async function destination() {
   if (GOOGLE_ENABLED) {
     const access = await token(true);
-    return youtube(async () => access, invalidate);
+    return youtube(async () => access, invalidate, controller.signal);
   }
   throw Error("Google access is disabled in this build.");
 }
 const persist = () => save(state.step === 1 ? null : state);
 app.insertAdjacentHTML("beforebegin", plates);
+let library = defaultLibrary(),
+  reviewQuery = "";
+const decisions = new Decisions();
 let layout: "gallery" | "list" = "gallery";
 const icon = (i: number, liked: boolean, name = "") =>
   liked ? '<span class="heart">' + heart + "</span>" : sleeve(i, name);
@@ -188,24 +200,37 @@ function importView() {
   ${ticket('<div class="tools">' + link("demo", "Try sample") + "<small>No sign-in needed</small></div>")}`;
 }
 function quantity(n: number, noun: string, plural = noun + "s") {
-  return n + " " + (n === 1 ? noun : plural);
-}
-function allChosen(selected = new Set(state.chosen)) {
-  return state.job.source.every((l, i) => l.liked || selected.has(i));
+  return n.toLocaleString("en") + " " + (n === 1 ? noun : plural);
 }
 function chooseView() {
   const { job, chosen } = state,
     selected = new Set(chosen),
     picks = job.source.filter((_, i) => selected.has(i));
   const automatic = ready() || (state.demo && !GUIDE_ONLY);
-  const size = (l: Collection) =>
-    l.loaded === false ? l.size : l.tracks.length;
+  const result = browse(job, selected, library);
+  library.page = result.page;
+  const filtered = library.query.trim() !== "" || library.order === "selected";
+  const isolate =
+    library.query.trim() &&
+    result.editable.length &&
+    result.editable.length < job.source.length - result.likes.length &&
+    library.order !== "selected";
+  const label = filtered
+    ? result.clear
+      ? "Clear results"
+      : "Select results"
+    : result.clear
+      ? "Clear playlists"
+      : "Select all";
+  const option = (value: string, title: string) =>
+    `<option value="${value}" ${library.order === value ? "selected" : ""}>${title}</option>`;
   const count = picks.reduce((n, l) => n + (size(l) || 0), 0);
   const skipped = picks.reduce((n, l) => n + l.skipped, 0);
-  const available = job.source.some((l, i) => !l.liked && !started(job, i));
+
   const mode = (id: typeof layout, label: string, glyph: string) =>
     `<button data-act="${id}" aria-label="${label}" aria-pressed="${layout === id}" ${busy ? "disabled" : ""}>${glyph}</button>`;
-  const items = job.source.map((l, i) => {
+  const item = (i: number) => {
+    const l = job.source[i];
     const locked = started(job, i);
     const n = size(l);
     return `<label class="row ${l.liked ? "liked" : "playlist"}">
@@ -213,20 +238,29 @@ function chooseView() {
       ${icon(i, l.liked, l.name)}
       <span class="caption"><b dir="auto">${esc(l.name)}</b><small>${locked ? "Locked" : n === undefined ? "Opt in" : quantity(n, "track")}${l.liked ? " · Optional" : ""}</small></span>
       <span class="tick" aria-hidden="true">${l.liked ? "" : check}</span></label>`;
-  });
-  const playlists = items.filter((_, i) => !job.source[i].liked);
-  const likes = items.filter((_, i) => job.source[i].liked);
+  };
   const total =
     quantity(count, "track") +
     (picks.some((l) => l.liked && size(l) === undefined) ? " + likes" : "");
   return `<h1>Your playlists</h1>${route}
   ${state.spotify ? "<p>Spotify · <strong>" + esc(state.spotify.name) + "</strong></p>" : ""}
-  <div class="tools selection">${available ? link("all", allChosen(selected) ? "Clear playlists" : "Select all") : ""}<small aria-live="polite">${picks.length} selected</small>
-  ${playlists.length ? '<div class="modes">' + mode("gallery", "Gallery view", tiles) + mode("list", "List view", rows) + "</div>" : ""}</div>
-  ${playlists.length ? `<div class="lists ${layout}">${playlists.join("")}</div>` : ""}
-  ${likes.join("")}
+  ${
+    job.source.length > result.likes.length + 1
+      ? `<div class="library-search">
+    <input type="search" class="finder" id="library-query" aria-label="Search playlists" placeholder="${state.spotify ? "Search playlists" : "Playlist, track or artist"}" value="${esc(library.query)}" ${busy ? "disabled" : ""}>
+    <select id="library-order" aria-label="Playlist view" ${busy ? "disabled" : ""}>${option("original", "Original")}${option("largest", "Largest")}${option("name", "Name A–Z")}${option("selected", "Selected")}</select>
+  </div>`
+      : ""
+  }
+  <div class="tools selection">${result.editable.length ? link("all", label) : ""}<small aria-live="polite">${picks.length} selected${filtered ? " · " + result.total + " found" : ""}</small>
+  ${result.total > 1 ? '<div class="modes">' + mode("gallery", "Gallery view", tiles) + mode("list", "List view", rows) + "</div>" : ""}</div>
+  ${isolate ? '<div class="only">' + link("only-results", "Only results") + "<small>Likes and locked lists stay as set</small></div>" : ""}
+  ${result.total ? `<div class="lists ${result.total === 1 ? "list" : layout}">${result.visible.map(item).join("")}</div>` : filtered ? '<div class="tools"><small>No playlists found</small>' + link("clear-filter", "Reset filters") + "</div>" : ""}
+  ${result.pages > 1 ? `<nav class="tools" aria-label="Playlists">${library.page ? link("library-prev", "Previous") : "<span></span>"}<small>Page ${library.page + 1} / ${result.pages}</small>${library.page + 1 < result.pages ? link("library-next", "Next") : "<span></span>"}</nav>` : ""}
+  ${result.likes.map(item).join("")}
+  ${picks.some((l) => l.tracks.length) ? '<div class="tools inspect">' + link("inspect", "Preview tracks") + "<small>" + total + "</small></div>" : ""}
   ${skipped ? "<p>" + skipped + " items skipped at import.</p>" : ""}
-  ${ticket(action("review", automatic ? (AUTOMATIC_PREVIEW && !state.demo ? "Automatic transfer" : "Review matches") : "Start guide", !picks.length, total) + (automatic && !state.demo && !hasWrites() && count ? link("guide", "Manual guide") : ""))}`;
+  ${ticket(action("review", automatic ? (AUTOMATIC_PREVIEW && !state.demo ? "Automatic transfer" : "Review matches") : "Start guide", !picks.length, picks.some((l) => l.tracks.length) ? "" : total) + (automatic && !state.demo && !hasWrites() && count ? link("guide", "Manual guide") : ""))}`;
 }
 function selectedLists() {
   return state.job.source.filter((_, i) => included(state.job, i));
@@ -240,16 +274,6 @@ function lockedKeys() {
       started(state.job, i) ? l.tracks.map(key) : [],
     ),
   );
-}
-function choices(t: Track, i: number, locked: boolean) {
-  const m = state.job.matches[key(t)];
-  return `<div class="match"><strong>${esc(t.title)}</strong><small>${esc(t.artist)}${t.album ? " · " + esc(t.album) : ""}</small>
- ${
-   m
-     ? `<select aria-label="YouTube match for ${esc(t.title)}" data-match="${i}" ${busy || locked || !m.choices.length ? "disabled" : ""}>${m.undecided ? '<option value="?" disabled selected>Choose a match or skip</option>' : ""}<option value="">${m.choices.length ? "Skip this track" : "No matches"}</option>${m.choices.map((c) => `<option value="${esc(c.id)}" ${m.selected === c.id ? "selected" : ""}>${esc(c.title)} · ${esc(c.channel)}</option>`).join("")}</select>
- ${m.selected && !state.demo ? '<a class="listen" href="https://www.youtube.com/watch?v=' + encodeURIComponent(m.selected) + '" target="_blank" rel="noreferrer">Open on YouTube ↗</a>' : ""}`
-     : "<small>Waiting for search</small>"
- }</div>`;
 }
 function summary() {
   const { job } = state;
@@ -364,12 +388,21 @@ function reviewView() {
   const uncertain = all.filter(
     (t) => job.matches[key(t)]?.undecided && !locked.has(key(t)),
   ).length;
-  const indexes = all
-    .map((_, i) => i)
-    .filter((i) => !filter || !job.matches[key(all[i])]?.selected);
-  page = Math.max(0, Math.min(page, Math.ceil(indexes.length / 10) - 1));
   const authorized = !!job.account || demo;
   const canProceed = !!(stats.readyLists || stats.verify);
+  const review = authorized
+    ? renderReview({
+        job,
+        all,
+        locked,
+        demo,
+        busy,
+        filter,
+        query: reviewQuery,
+        page,
+      })
+    : null;
+  if (review) page = review.page;
   const workload = selectedLists().reduce(
     (n, l) => n + l.tracks.length + Number(!l.liked),
     0,
@@ -377,7 +410,7 @@ function reviewView() {
   return `<h1>Review matches</h1>${route}
  ${
    demo
-     ? "<p>Sample matches only. No account changes.</p>"
+     ? "<small>Sample only. No account changes.</small>"
      : `<p>${job.account ? "YouTube channel · <strong>" + esc(job.account.name) + "</strong>" : "Connect your YouTube channel to search for matches."} Search sends song titles and artists to YouTube. No changes until you confirm. By using YouTube you agree to its <a href="https://www.youtube.com/t/terms" rel="noreferrer" target="_blank">Terms of Service</a>.</p>
  <details><summary>${quantity(all.length - searched, "search", "searches")} left · up to ${50 * workload} write units</summary><p>Shared daily limits: 100 searches and 10,000 general units. ${all.length > searched ? "Allow at least " + quantity(Math.ceil((all.length - searched) / 100), "daily search allocation") + "." : ""} Each playlist, entry or like costs 50 units. Reads cost extra.</p></details>
  ${!ready() ? '<p class="notice">Live search needs the configured Chrome extension. You can still inspect your export or try a sample.</p>' : ""}
@@ -385,18 +418,13 @@ function reviewView() {
  }
  ${
    authorized
-     ? `<div class="tools"><small>${searched} / ${all.length} searched</small>${searched < all.length && !busy ? (canProceed ? link : action)("search", searched ? "Resume search" : "Match all") : ""}</div>
- ${stats.counts}
- ${uncertain && !busy ? `<div class="notice"><p>Choose recordings for ${quantity(uncertain, "uncertain match", "uncertain matches")} or skip them together. You can change these choices before transfer.</p>${link("skip-uncertain", "Skip uncertain")}</div>` : ""}
+     ? `${searched < all.length ? '<div class="tools"><small>' + searched + " / " + all.length + " searched</small>" + (!busy ? (canProceed ? link : action)("search", searched ? "Resume search" : "Match all") : "") + "</div>" : ""}
+ ${!demo ? stats.counts : ""}
+ ${uncertain && !busy ? `<div class="notice"><p>Review ${quantity(uncertain, "uncertain match", "uncertain matches")} or skip all uncertain tracks across your selection. You can undo this before transfer.</p><div class="choices-actions">${link("needs-review", "Show tracks")}${link("skip-uncertain", "Skip uncertain")}</div></div>` : ""}
  ${canProceed ? action("confirm", "Review transfer") : searched === all.length && !uncertain && !busy ? '<p class="notice">No tracks are ready to transfer. Choose a recording below or go back to your playlists.</p>' : ""}
- <div class="tools"><small>${picked} matched · ${quantity(stats.readyLists, "collection")} ready</small>${link("report", "Download CSV")}</div>
- <label class="check"><input type="checkbox" id="filter" ${filter ? "checked" : ""}>Unmatched only</label>
- ${!indexes.length && filter ? "<p>All tracks have a match.</p>" : ""}
- ${indexes
-   .slice(page * 10, page * 10 + 10)
-   .map((i) => choices(all[i], i, locked.has(key(all[i]))))
-   .join("")}
- <div class="tools">${page ? link("prev", "Previous") : ""}${indexes.length > 10 ? "<small>Page " + (page + 1) + " / " + Math.ceil(indexes.length / 10) + "</small>" : ""}${indexes.length > (page + 1) * 10 ? link("next", "Next") : ""}</div>`
+ <div class="tools review-overview"><small>${picked} matched · ${quantity(stats.readyLists, "collection")} ready</small>
+ ${decisions.canUndo ? link("undo-choice", "Undo") : ""}${decisions.canRedo ? link("redo-choice", "Redo") : ""}${link("report", "Download CSV")}</div>
+ ${review?.html ?? ""}`
      : ""
  }
  `;
@@ -474,9 +502,21 @@ function transferView() {
  ${action("transfer", demo ? "Simulate transfer" : !stats.remaining ? "Verify results" : hasWrites() ? "Resume transfer" : "Start transfer", !consent)}`
  }`)}`;
 }
-function draw() {
-  const old = document.querySelector(".lists")?.scrollTop || 0;
+function draw(resetScroll = false) {
+  const old = resetScroll
+    ? 0
+    : document.querySelector(".lists")?.scrollTop || 0;
+  const panels = new Map(
+    Array.from(
+      app.querySelectorAll<HTMLDetailsElement>("details[data-details]"),
+      (d) => [d.dataset.details, d.open],
+    ),
+  );
   const active = document.activeElement as HTMLElement | null;
+  const caret =
+    active instanceof HTMLInputElement && active.type === "search"
+      ? ([active.selectionStart, active.selectionEnd] as const)
+      : null;
   const focus = active?.id
     ? "#" + active.id
     : active?.dataset.list
@@ -500,7 +540,7 @@ function draw() {
   app.innerHTML = `<article data-step="${state.step}"><header>${logo}<small>${state.demo ? "Sample · " : ""}<strong>0${state.step}</strong> / 04</small></header>
  ${warning ? '<p role="alert">' + esc(warning) + "</p>" : ""}
  ${state.job.quota && !state.guide && !warning ? '<p class="notice">' + esc(state.job.quota) + "</p>" : ""}
- ${busy ? '<div class="tools" role="status">' + esc(progress || "Working…") + '  <button class="link" data-act="pause">Pause</button></div>' : ""}
+ ${busy ? '<div class="tools" role="status"><span data-progress>' + esc(progress || "Working…") + '</span><button class="link" data-act="pause">Pause</button></div>' : ""}
  ${main}</article>
  <footer>${back ? link("back", "← Back") : "<span>Runs on this device</span>"}${state.step > 1 ? (state.spotify && spotifyActive ? link("disconnect", "Disconnect Spotify") : "") + link("reset", "Clear data") : ""}<a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a></footer>`;
   const list = document.querySelector(".lists");
@@ -512,8 +552,26 @@ function draw() {
       title.focus({ preventScroll: true });
     }
   } else if (list) list.scrollTop = old;
-  if (focus && !busy && !changed)
-    document.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+  if (!changed) {
+    for (const panel of app.querySelectorAll<HTMLDetailsElement>(
+      "details[data-details]",
+    )) {
+      const open = panels.get(panel.dataset.details);
+      if (open !== undefined) panel.open = open;
+    }
+  }
+  if (focus && !busy && !changed) {
+    const field = document.querySelector<HTMLElement>(focus);
+    field?.focus({ preventScroll: true });
+    if (!field && active?.dataset.match !== undefined)
+      app
+        .querySelector<HTMLElement>(
+          '[data-match]:not(:disabled),[data-act="undo-choice"]',
+        )
+        ?.focus({ preventScroll: true });
+    if (caret && field instanceof HTMLInputElement)
+      field.setSelectionRange(...caret);
+  }
 }
 async function task(fn: () => Promise<void>) {
   if (busy) return;
@@ -526,6 +584,7 @@ async function task(fn: () => Promise<void>) {
   try {
     await fn();
     await persist();
+    if (stop && !state.finished) warning = "Paused. Resume when ready.";
   } catch (e) {
     if (state.step === 1) source?.disconnect();
     warning =
@@ -546,6 +605,9 @@ async function task(fn: () => Promise<void>) {
   }
 }
 function useSource(source: Collection[], demo: boolean) {
+  library = defaultLibrary();
+  reviewQuery = "";
+  decisions.clear();
   state = {
     step: 2,
     job: start(source),
@@ -559,6 +621,55 @@ function useSource(source: Collection[], demo: boolean) {
 const loadFiles = (files: File[]) =>
   task(async () => useSource(await importSpotify(files), false));
 
+document.addEventListener("keydown", (event) => {
+  if (
+    busy ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.altKey ||
+    document.querySelector("dialog[open]")
+  )
+    return;
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.matches("input:not([type=checkbox]),textarea,select"))
+  )
+    return;
+  const mod = event.ctrlKey || event.metaKey;
+  if (!mod && event.key === "/") {
+    const finder = app.querySelector<HTMLInputElement>(
+      "#library-query,#review-query",
+    );
+    if (finder) {
+      event.preventDefault();
+      finder.focus();
+      finder.select();
+    }
+  } else if (mod && event.key.toLowerCase() === "z") {
+    const action = event.shiftKey ? "redo-choice" : "undo-choice";
+    const button = app.querySelector<HTMLButtonElement>(
+      '[data-act="' + action + '"]',
+    );
+    if (button) {
+      event.preventDefault();
+      button.click();
+    }
+  }
+});
+app.oninput = (e) => {
+  const input = e.target as HTMLInputElement;
+  if (busy || (e instanceof InputEvent && e.isComposing)) return;
+  if (input.id === "library-query") {
+    library.query = input.value;
+    library.page = 0;
+  } else if (input.id === "review-query") {
+    reviewQuery = input.value;
+    page = 0;
+  } else return;
+  draw(true);
+};
 app.onchange = async (e) => {
   const el = e.target as HTMLInputElement;
   if (el.id === "files" && el.files?.length) return loadFiles([...el.files]);
@@ -567,25 +678,30 @@ app.onchange = async (e) => {
     draw();
     return;
   }
-  if (el.id === "filter") {
-    filter = el.checked ? "missing" : "";
+  if (el.id === "library-order") {
+    library.order = el.value;
+    library.page = 0;
+    draw(true);
+    return;
+  }
+  if (el.id === "review-status") {
+    filter = el.value;
     page = 0;
     draw();
     return;
   }
+  if (busy) return;
   if (el.dataset.list !== undefined) {
     const i = +el.dataset.list;
+    if (started(state.job, i)) return;
+    decisions.clear();
     state.chosen = el.checked
       ? [...state.chosen, i]
       : state.chosen.filter((n) => n !== i);
-  }
-  if (el.dataset.match !== undefined) {
+  } else if (el.dataset.match !== undefined) {
     const k = key(tracks()[+el.dataset.match]);
-    if (lockedKeys().has(k)) return;
-    const match = state.job.matches[k];
-    match.selected = el.value;
-    match.undecided = false;
-  }
+    decisions.edit(state.job, lockedKeys(), [k], el.value);
+  } else return;
   draw();
   await persist().catch(() => {
     warning = "Unable to save progress.";
@@ -601,6 +717,25 @@ app.ondrop = (e) => {
 app.onclick = (e) => {
   const id = (e.target as Element).closest("button")?.dataset.act;
   if (!id) return;
+  if (busy && id !== "pause") return;
+  if (id === "inspect") {
+    const selected = new Set(state.chosen);
+    openSelection(
+      state.job.source.filter((_, i) => selected.has(i)),
+      state.job.matches,
+      !state.demo && ready(),
+    );
+    return;
+  }
+  if (id === "clear-filter" || id === "library-prev" || id === "library-next") {
+    if (id === "clear-filter") library = defaultLibrary();
+    else library.page += id === "library-next" ? 1 : -1;
+    draw(true);
+    app
+      .querySelector<HTMLElement>(".lists input:not(:disabled)")
+      ?.focus({ preventScroll: true });
+    return;
+  }
   if (id === "gallery" || id === "list") {
     layout = id;
     const container = app.querySelector(".lists");
@@ -614,10 +749,29 @@ app.onclick = (e) => {
   }
   if (id === "pause") {
     stop = true;
+    showProgress("Pausing…");
     controller.abort();
     return;
   }
   if (id === "report") return download();
+  if (
+    id === "prev" ||
+    id === "next" ||
+    id === "reset-review" ||
+    id === "needs-review"
+  ) {
+    if (id === "needs-review" || id === "reset-review") {
+      page = 0;
+      filter = id === "needs-review" ? "review" : "";
+      reviewQuery = "";
+    } else page += id === "next" ? 1 : -1;
+    draw();
+    app.querySelector(".review")?.scrollIntoView({ block: "start" });
+    app
+      .querySelector<HTMLElement>(".review [data-match]:not(:disabled)")
+      ?.focus({ preventScroll: true });
+    return;
+  }
   const existing =
     document.querySelector<HTMLInputElement>("#existing")?.value || "";
   if (
@@ -646,6 +800,9 @@ app.onclick = (e) => {
         break;
       case "clear":
       case "reset":
+        decisions.clear();
+        reviewQuery = "";
+        library = defaultLibrary();
         source?.disconnect();
         spotifyActive = false;
         if (GOOGLE_ENABLED && !state.demo && ready())
@@ -667,15 +824,16 @@ app.onclick = (e) => {
         useSource(preview(), true);
         state.chosen = [0, 1, 2];
         break;
-      case "all": {
-        const clear = allChosen();
-        state.chosen = job.source.flatMap((l, i) =>
-          started(job, i) || (l.liked ? state.chosen.includes(i) : !clear)
-            ? [i]
-            : [],
+      case "all":
+      case "only-results":
+        decisions.clear();
+        state.chosen = toggleResults(
+          job,
+          state.chosen,
+          library,
+          id === "only-results",
         );
         break;
-      }
       case "guide-done":
       case "guide-skip":
       case "undo-mark":
@@ -691,9 +849,11 @@ app.onclick = (e) => {
       }
       case "guide":
       case "review": {
+        const selectedIds = new Set(state.chosen);
+        reviewQuery = "";
         if (state.spotify) {
           const selected = job.source.flatMap((l, i) =>
-            state.chosen.includes(i) && !l.loaded ? [i] : [],
+            selectedIds.has(i) && !l.loaded ? [i] : [],
           );
           for (const [j, i] of selected.entries()) {
             if (stop) return;
@@ -715,7 +875,7 @@ app.onclick = (e) => {
           if (job.quota?.startsWith("Spotify")) delete job.quota;
         }
         job.excluded = job.source.flatMap((_, i) =>
-          state.chosen.includes(i) ? [] : [i],
+          selectedIds.has(i) ? [] : [i],
         );
         if (!tracks().length)
           throw Error("No playable songs selected. Choose another playlist.");
@@ -758,6 +918,7 @@ app.onclick = (e) => {
         break;
       case "switch":
         if (hasWrites()) return;
+        decisions.clear();
         if (GOOGLE_ENABLED) await chrome.identity.clearAllCachedAuthTokens();
         delete job.account;
         consent = false;
@@ -769,8 +930,7 @@ app.onclick = (e) => {
         const remaining = tracks().filter((t) => !job.matches[key(t)]);
         for (const [i, t] of remaining.entries()) {
           if (stop) break;
-          progress = "Matching " + (i + 1) + " of " + remaining.length;
-          draw();
+          showProgress("Matching " + (i + 1) + " of " + remaining.length);
           try {
             job.matches[key(t)] = suggest(t, await api.search(t));
           } catch (error) {
@@ -788,25 +948,22 @@ app.onclick = (e) => {
         }
         break;
       }
-      case "skip-uncertain": {
-        const locked = lockedKeys();
-        for (const track of tracks()) {
-          const k = key(track);
-          const match = job.matches[k];
-          if (match?.undecided && !locked.has(k)) {
-            match.selected = "";
-            match.undecided = false;
-          }
-        }
+      case "skip-uncertain":
+        decisions.edit(
+          job,
+          lockedKeys(),
+          tracks()
+            .map(key)
+            .filter((k) => job.matches[k]?.undecided),
+          "",
+        );
         break;
-      }
-      case "prev":
-        page--;
-        break;
-      case "next":
-        page++;
+      case "undo-choice":
+      case "redo-choice":
+        decisions.move(job, lockedKeys(), id === "redo-choice");
         break;
       case "more":
+        reviewQuery = "";
         state.step = 3;
         filter = "missing";
         page = 0;
@@ -864,6 +1021,7 @@ app.onclick = (e) => {
       }
       case "transfer":
         if (!consent || job.pending || job.rejected) return;
+        decisions.clear();
         consent = false;
         if (state.demo)
           job.source.forEach((l, i) => {

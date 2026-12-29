@@ -126,6 +126,35 @@ try {
       await click("demo");
       await page.getByText("3 selected").waitFor();
       await screen(label + "-choose");
+      await page.locator("#library-order").selectOption("name");
+      assert.equal(
+        await page.locator(".playlist input").first().getAttribute("data-list"),
+        "2",
+      );
+      await page.keyboard.press("/");
+      assert(
+        await page
+          .locator("#library-query")
+          .evaluate((el) => el === document.activeElement),
+      );
+      await page.keyboard.type("cedar");
+      assert.equal(await page.locator(".playlist").count(), 1);
+      await click("all");
+      assert(!(await page.locator('[data-list="1"]').isChecked()));
+      await click("all");
+      await page.locator("#library-query").fill("Not in the library");
+      await click("clear-filter");
+      await page.getByText("3 selected").waitFor();
+      await click("inspect");
+      const modal = page.getByRole("dialog");
+      await modal.getByText("9 of 9").waitFor();
+      await modal.getByRole("searchbox").fill("tiny cabin");
+      await modal.getByText("No tracks found.").waitFor();
+      await modal.getByRole("searchbox").fill("cedar");
+      await modal.getByText("3 of 9").waitFor();
+      await screen(label + "-inspect");
+      await modal.getByRole("button", { name: "Close" }).click();
+      await modal.waitFor({ state: "detached" });
       const likes = page.locator("label.liked input");
       const fourth = page.locator('[data-list="3"]');
       await click("list");
@@ -153,9 +182,30 @@ try {
       await fourth.uncheck();
       await click("review");
       await page.getByText("12 matched").waitFor();
-      await page.locator("select").first().selectOption("");
+      await page.locator("[data-match]").first().selectOption("");
       await page.getByText("11 matched").waitFor();
+      await page.locator("#review-status").selectOption("skipped");
+      assert.equal(await page.locator("[data-match]").count(), 1);
+      await page.locator("#review-status").evaluate((el) => el.blur());
+      await page.keyboard.press("Control+z");
+      await page.locator('[data-act="redo-choice"]:enabled').waitFor();
+      assert.equal(await page.locator("[data-match]").count(), 0);
+      await page.keyboard.press("Control+Shift+z");
+      await page.locator('[data-act="undo-choice"]:enabled').waitFor();
+      await page.locator("#review-query").pressSequentially("pearl");
+      assert.equal(
+        await page.locator("[data-match]").first().getAttribute("data-match"),
+        "0",
+      );
       await screen(label + "-review");
+      await page.locator("#review-query").fill("");
+      await page.locator("#review-status").selectOption("");
+      await click("next");
+      assert.equal(
+        await page.locator("[data-match]").first().getAttribute("data-match"),
+        "10",
+      );
+      await click("prev");
       await click("confirm");
       assert(await page.locator('[data-act="transfer"]').isDisabled());
       await page.locator("#confirm").check();
@@ -271,8 +321,8 @@ try {
       await page.locator('[data-list="1"]').uncheck();
       await page.locator('[data-list="2"]').uncheck();
     } else if (step === "review") {
-      await page.locator("select").first().selectOption("");
-      await page.locator("#filter").check();
+      await page.locator("[data-match]").first().selectOption("");
+      await page.locator("#review-status").selectOption("missing");
     } else if (step === "confirm") await page.locator("#confirm").check();
     await page.mouse.move(0, 0);
     await page.evaluate(() => {
@@ -315,6 +365,43 @@ try {
   });
   await page.getByText("Liked Songs", { exact: false }).first().waitFor();
   assert(!(await page.locator("[data-list]").isChecked()));
+  await page.locator('[data-act="back"]').click();
+  const batch = Array.from({ length: 50 }, (_, i) => ({
+    name: "List " + i,
+    items: [
+      {
+        track: {
+          artistName: i === 49 ? "İnce Işık" : "Sample",
+          trackName: "Track " + i,
+        },
+      },
+    ],
+  }));
+  await page
+    .locator("#files")
+    .setInputFiles({
+      name: "Playlist1.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ playlists: batch })),
+    });
+  await page.getByText("50 selected").waitFor();
+  await page.locator("[role=status]").waitFor({ state: "hidden" });
+  assert.equal(await page.locator(".playlist").count(), 24);
+  await page.locator('[data-act="library-next"]').click();
+  assert.equal(
+    await page.locator(".playlist input").first().getAttribute("data-list"),
+    "24",
+  );
+  await page.locator("#library-query").fill("ince isik");
+  await page.locator('[data-act="only-results"]').click();
+  await page.locator("[role=status]").waitFor({ state: "hidden" });
+  await page.reload();
+  await page.getByText("1 selected", { exact: true }).waitFor();
+  await page.locator("#library-order").selectOption("selected");
+  assert.equal(
+    await page.locator(".playlist input").getAttribute("data-list"),
+    "49",
+  );
   await page.locator('[data-act="back"]').click();
   await page.getByText("Try sample").click();
   await page.getByText("Review matches").click();

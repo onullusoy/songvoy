@@ -189,6 +189,15 @@ try {
       assert(!(await checkbox("Liked Songs").isChecked()));
       await checkbox("Liked Songs").check();
       await screen("choose");
+      await click("inspect");
+      const preview = page.getByRole("dialog");
+      await preview.getByText("3 of 3").waitFor();
+      await preview.getByRole("checkbox").check();
+      await preview.getByText("2 of 3").waitFor();
+      assert.equal(await preview.locator("li").count(), 2);
+      await screen("duplicates");
+      await page.keyboard.press("Escape");
+      await preview.waitFor({ state: "detached" });
       await click("review");
       await click("back");
       await click("review");
