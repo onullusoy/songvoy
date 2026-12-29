@@ -20,11 +20,16 @@
         </p>
         <h2>What you import</h2>
         <p>
-          Account ZIP and JSON files are read locally. When Spotify sign-in is
-          enabled, Spotify receives the sign-in request and supplies your
-          account identifiers, display name, playlists and selected tracks. Only
-          playlists you own are offered. Saved songs are fetched only if
-          selected. TuneFerry never edits Spotify.
+          TuneFerry reads your ZIP or JSON files locally. File import does not
+          sign in to Spotify or send the archive to a server. Select only your
+          own playlists. TuneFerry never edits Spotify.
+        </p>
+        <p>
+          In versions with a Connect Spotify button, choosing it sends a sign-in
+          request to Spotify. Spotify supplies account identifiers, your display
+          name, playlists and selected tracks. Saved songs are fetched only if
+          selected. Access is held in tab memory. Disconnect Spotify closes that
+          session and keeps your local progress.
         </p>
         <h2>What goes to Google</h2>
         <p>
@@ -54,8 +59,8 @@
         </p>
         <h2>Storage and control</h2>
         <p>
-          Requests use HTTPS. Chrome manages Google authorization. Spotify
-          access is held in tab memory. One local job contains imported
+          Requests use HTTPS. Chrome manages Google authorization.
+          One local job contains imported
           metadata, account and channel details, matches, destination IDs and
           progress. New saves use encrypted IndexedDB records with a
           non-exportable key in the same browser profile. Anyone using that
@@ -64,8 +69,7 @@
         </p>
         <p>
           On opening, TuneFerry removes jobs inactive for over 28 days.
-          Disconnect Spotify drops the active Spotify session and retains
-          progress. Use Clear data or Start over to remove the job. Removing the
+          Use Clear data or Start over to remove the job. Removing the
           extension also clears its storage. CSV reports are separate files you
           control. Sample mode uses fictional data.
         </p>

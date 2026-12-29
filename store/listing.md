@@ -10,7 +10,7 @@ Switch platforms. Keep your music.
 
 Bring your own playlists to YouTube in four steps.
 
-1. Choose a Spotify account ZIP or playlist and library JSON files. Try the offline sample to see the whole process first.
+1. Import your Spotify Account data ZIP or playlist and library JSON files. No Spotify Premium subscription is required. Try the offline sample to see the whole process first.
 2. Select your playlists. Liked Songs starts off and stays separate from Select all.
 3. Connect Google, check your YouTube channel and review suggested videos. Change a match or skip it. Transfer ready playlists while the others wait.
 4. Check the number of playlists, entries and likes. Approve to create private playlists and apply the likes you selected.
@@ -27,14 +27,13 @@ Copy a user's chosen music library metadata to reviewed private YouTube playlist
 
 ## Permission explanations
 
-- **identity** — Chrome obtains Google authorization for the selected channel. A Spotify-enabled build also opens Spotify's consent flow with Chrome Identity.
+- **identity** — Chrome obtains Google authorization for the selected channel.
 - **https://youtube.googleapis.com/** — Check the channel, find and inspect videos, create and verify private playlists, insert tracks and submit approved ratings. The YouTube force-ssl scope supports these writes. TuneFerry never deletes playlists or videos.
-- **Only in Spotify-enabled packages** — https://accounts.spotify.com/ exchanges a one-time authorization code using PKCE. https://api.spotify.com/ reads the profile, playlist index, selected owned playlists and optional saved songs.
 - **Remote code** — None. All executable code ships in the extension. Provider responses are data.
 
 ## Dashboard data disclosures
 
-Report account identifiers and display names, authorization data and user content (playlists, song metadata, selected videos and ratings). Data is used only for the user-requested transfer. The browser handles Google authentication. Spotify access is in memory only. Progress is local. No ads, tracking, data brokerage, sale or credit evaluation. Use the public HTTPS copy of the bundled privacy page when the listing is approved for publication.
+Report account identifiers and display names, authorization data and user content (playlists, song metadata, selected videos and ratings). Data is used only for the user-requested transfer. The browser handles Google authentication. Spotify files are read locally. The extension does not request Spotify authorization. Progress is local. No ads, tracking, data brokerage, sale or credit evaluation. Use the public HTTPS copy of the bundled privacy page when the listing is approved for publication.
 
 ## Reviewer instructions
 

@@ -70,11 +70,14 @@ async function token(interactive = false) {
 const invalidate = (token: string) =>
   chrome.identity.removeCachedAuthToken({ token });
 declare const SPOTIFY_CLIENT_ID: string;
-const canConnect =
-  !!SPOTIFY_CLIENT_ID && !!globalThis.chrome?.identity?.launchWebAuthFlow;
-const source = spotify((signal, prompt) =>
-  authorizeSpotify(SPOTIFY_CLIENT_ID, signal, chrome.identity, prompt),
-);
+// Keep the OAuth and Web API adapters out of archive-only builds.
+const source =
+  SPOTIFY_CLIENT_ID &&
+  typeof globalThis.chrome?.identity?.launchWebAuthFlow === "function"
+    ? spotify((signal, prompt) =>
+        authorizeSpotify(SPOTIFY_CLIENT_ID, signal, chrome.identity, prompt),
+      )
+    : undefined;
 let controller = new AbortController();
 let progress = "";
 let spotifyActive = false;
@@ -150,14 +153,15 @@ function preview(): Collection[] {
 function importView() {
   return `<h1>Switch platforms.<br>Keep your music.</h1>${route}
   ${
-    canConnect
+    source
       ? "<p>Read your profile and your own playlists. Liked Songs are read only if you select them. Your Spotify library stays unchanged.</p>" +
         action("spotify", "Connect Spotify")
-      : "<p>Spotify sign-in is unavailable in this build. Import your files or explore the offline sample.</p>"
+      : "<p>Import your Spotify export to choose playlists and liked songs. No Spotify Premium subscription needed.</p>"
   }
-  <label class="drop ${canConnect ? "" : "file-first"}" id="drop"><input id="files" type="file" accept=".zip,.json" multiple ${busy ? "disabled" : ""}>
-  <strong>Import files</strong><small>Choose or drop a Spotify ZIP or playlist and library JSON files</small></label>
-  <p>Get your <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify account data ↗</a>. The archive stays on this device. TuneFerry saves your selections and progress locally.</p>
+  <label class="drop ${source ? "" : "file-first"}" id="drop"><input id="files" type="file" accept=".zip,.json" multiple ${busy ? "disabled" : ""}>
+  <strong>Import files</strong><small>Choose or drop your ZIP or playlist and library JSON files</small></label>
+  <p>Need your files? Request <strong>Account data</strong> in <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify privacy settings ↗</a>. When it arrives, import the ZIP without extracting it.</p>
+  <p>Your archive and saved progress stay on this device.</p>
   ${ticket('<div class="tools">' + link("demo", "Try sample") + "<small>No sign-in needed</small></div>")}`;
 }
 function quantity(n: number, noun: string, plural = noun + "s") {
@@ -423,7 +427,7 @@ async function task(fn: () => Promise<void>) {
     await fn();
     await persist();
   } catch (e) {
-    if (state.step === 1) source.disconnect();
+    if (state.step === 1) source?.disconnect();
     warning =
       e instanceof DOMException && e.name === "AbortError"
         ? "Paused. Resume when ready."
@@ -519,7 +523,7 @@ app.onclick = (e) => {
     const job = state.job;
     switch (id) {
       case "disconnect":
-        source.disconnect();
+        source?.disconnect();
         spotifyActive = false;
         warning =
           "Spotify disconnected. Your local job is saved. Clear data to remove it.";
@@ -531,7 +535,7 @@ app.onclick = (e) => {
         break;
       case "clear":
       case "reset":
-        source.disconnect();
+        source?.disconnect();
         spotifyActive = false;
         if (!state.demo && ready())
           await chrome.identity.clearAllCachedAuthTokens().catch(() => {});
@@ -541,7 +545,7 @@ app.onclick = (e) => {
         consent = false;
         break;
       case "spotify": {
-        if (!canConnect) return;
+        if (!source) return;
         const { account, lists } = await source.library(controller.signal);
         useSource(lists, false);
         state.spotify = account;
@@ -567,6 +571,10 @@ app.onclick = (e) => {
           );
           for (const [j, i] of selected.entries()) {
             if (stop) return;
+            if (!source)
+              throw Error(
+                "Only previously loaded playlists are available. Deselect unread lists or import your Spotify files in a new job.",
+              );
             progress = "Reading " + (j + 1) + " / " + selected.length;
             draw();
             job.source[i] = await source.load(
@@ -597,7 +605,7 @@ app.onclick = (e) => {
       }
       case "back":
         if (state.step === 2) {
-          source.disconnect();
+          source?.disconnect();
           state = fresh();
           filter = "";
           page = 0;
