@@ -1,14 +1,25 @@
-![SongVoy — Spotify to YouTube Music](docs/songvoy.svg)
+![SongVoy — Playlist import and export](docs/songvoy.svg)
 
 ### [Open SongVoy in your browser →](https://onullusoy.github.io/songvoy/)
 
-Open your Spotify ZIP or JSON file, or choose **Try sample**. The web guide runs without installation or sign-in. Your archive stays in your browser. You add tracks yourself in YouTube Music. No Spotify Premium required.
+Open a playlist file or choose **Try sample**. No installation or sign-in required. Your files stay in your browser.
+
+Choose **Export** to save one playlist as CSV or several as a ZIP. To rebuild playlists in YouTube Music, use the manual guide or the automatic beta below.
+
+| Source | Open in SongVoy |
+| --- | --- |
+| Spotify | Account ZIP or playlist and library JSON |
+| Apple Music | Playlist or library XML, tab-separated playlist text |
+| YouTube Music | Google Takeout playlist and library CSVs or ZIP |
+| Deezer and TIDAL | Playlist CSV with title and artist |
+
+[Import and export instructions by service →](docs/platforms.md) · Apple Music, Deezer and TIDAL account imports use a separate service such as Soundiiz. SongVoy prepares the files locally.
 
 ## Chrome extensions
 
 | Version | Who can use it | How it works |
 | --- | --- | --- |
-| **[Automatic beta ↓](https://github.com/onullusoy/songvoy/releases/download/v0.6.0-beta.1/songvoy-automatic.zip)** | Approved Google testers | Matches songs and creates private YouTube playlists after your approval. |
+| **[Automatic beta ↓](https://github.com/onullusoy/songvoy/releases/download/v0.7.0-beta.1/songvoy-automatic.zip)** | Approved Google testers | Matches songs and creates private YouTube playlists after your approval. |
 | [Manual guide ↓](https://github.com/onullusoy/songvoy/releases/latest/download/songvoy-chrome.zip) | Everyone | Opens a search for each song. You add tracks yourself and SongVoy saves your place. |
 
 Extract the **extension ZIP** to a folder you can keep. In Chrome 120+, open `chrome://extensions`, enable **Developer mode**, then choose **Load unpacked** and select the folder containing `manifest.json`. Open SongVoy and choose **Try sample** for an offline walkthrough.
@@ -23,7 +34,7 @@ Press **/** to search by playlist, track, artist or album. Search respects accen
 
 Use the [automatic Chrome beta](#chrome-extensions) with an approved Google test account. The web guide and extensions save progress separately.
 
-1. **Import.** Request **Account data** in [Spotify privacy settings](https://www.spotify.com/account/privacy/). Open the **Spotify ZIP** directly in SongVoy, or select the playlist and library JSON files.
+1. **Import.** Open a [supported playlist file](docs/platforms.md). Automatic matching requires titles and artists. For Spotify, request **Account data** in [Spotify privacy settings](https://www.spotify.com/account/privacy/) and open the ZIP directly.
 2. **Match.** Choose your playlists in gallery or list view. Select **Automatic transfer** and connect Google. Check the destination channel, then click **Match all**. Review uncertain recordings or skip them together.
 3. **Approve.** Choose **Review transfer** and check the counts. Tick the approval box and click **Start transfer** to create the playlists. Liked Songs is optional and applies real YouTube likes.
 
@@ -56,4 +67,4 @@ To update, replace files in the same folder and click **Reload** in Chrome. Remo
 
 [Release notes and checksums](https://github.com/onullusoy/songvoy/releases) · [Privacy](extension/privacy.html) · [Build and contribute](docs/development.md) · [MIT license](LICENSE)
 
-SongVoy is independent of Spotify, Google and YouTube.
+SongVoy is independent of the music services and transfer tools listed here.

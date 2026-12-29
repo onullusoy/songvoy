@@ -9,12 +9,13 @@ import {
   heart,
   logo,
   plates,
-  route,
+  route as transferRoute,
   rows,
   sleeve,
   tiles,
 } from "./art.ts";
-import { importSpotify, type Collection } from "./archive.ts";
+import { openExport } from "./export-dialog.ts";
+import { importPlaylists, type Collection } from "./archive.ts";
 import {
   abandon,
   isSkipped,
@@ -185,21 +186,27 @@ function preview(): Collection[] {
     tracks: titles.map((title) => ({ artist, title, album: name })),
   }));
 }
+function route() {
+  return transferRoute(!state.job.source.some((l) => l.fileSource));
+}
 function importView() {
   const mode = WEB_GUIDE
-    ? "<strong>Web guide</strong> · Your file stays in this browser. You add songs in YouTube Music and SongVoy remembers your place."
+    ? "<strong>Web guide</strong> · Export selected playlists or rebuild them in YouTube Music one track at a time. Your files stay in this browser."
     : AUTOMATIC_PREVIEW
       ? "<strong>Automatic beta</strong> · Only approved Google test accounts can connect. Review matches before SongVoy creates private playlists."
       : ready()
         ? "Review matches before SongVoy creates private playlists on your YouTube channel."
-        : "<strong>Manual guide</strong> · Search YouTube Music one track at a time. You add each song and SongVoy saves your place.";
+        : "<strong>Manual guide</strong> · Export playlists or search YouTube Music one track at a time. SongVoy saves your place.";
   return `<div class="intro"><div class="records" aria-hidden="true">${sleeve(2)}${sleeve(1)}${sleeve(0)}</div>
-  <h1>Move your playlists</h1>${route}</div>
+  <h1>Move your playlists</h1><div class="platforms">Spotify · Apple Music · YouTube Music<br>Deezer · TIDAL</div></div>
   ${source ? "<p>Read your profile and your own playlists. Liked Songs are read only if you select them. Your Spotify library stays unchanged.</p>" + action("spotify", "Connect Spotify") : ""}
-  <label class="drop" id="drop"><input id="files" type="file" accept=".zip,.json" multiple ${busy ? "disabled" : ""}>
-  <span class="primary">Import files${arrow}</span><small>Choose or drop your Spotify ZIP or JSON files</small></label>
+  <label class="drop" id="drop"><input id="files" type="file" accept=".zip,.json,.xml,.csv,.tsv,.txt" multiple ${busy ? "disabled" : ""}>
+  <span class="primary">Import files${arrow}</span><small>Choose or drop ZIP, JSON, XML, CSV or text files</small></label>
   <p>${mode}</p>
-  <details><summary>How do I get my files?</summary><p>Request <strong>Account data</strong> in <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify privacy settings ↗</a>. Import the ZIP as it arrives, or choose your playlist and library JSON files. No Premium needed.</p></details>
+  <details><summary>How do I get my files?</summary><p><strong>Spotify</strong> · Request Account data in <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify privacy settings ↗</a>. Import the ZIP as it arrives, or choose your playlist and library JSON files. No Premium needed.</p>
+  <p><strong>Apple Music</strong> · On Mac, use File → Library → Export Playlist. Choose XML or Unicode text.</p>
+  <p><strong>YouTube Music</strong> · In <a href="https://takeout.google.com/" target="_blank" rel="noreferrer">Google Takeout ↗</a>, include playlists and your music library. Open their ZIP or select the video and library CSV files together.</p>
+  <p><strong>Deezer &amp; TIDAL</strong> · Choose playlist CSV files with title and artist columns. See <a href="https://github.com/onullusoy/songvoy/blob/main/docs/platforms.md" target="_blank" rel="noreferrer">file instructions ↗</a> for third-party options and limits.</p></details>
   ${WEB_GUIDE ? '<details><summary>Can I transfer automatically?</summary><p>The <a href="https://github.com/onullusoy/songvoy#chrome-extensions" target="_blank" rel="noreferrer">automatic Chrome beta ↗</a> is available to approved Google testers. It uses separate storage. Start there before importing if you have access.</p></details>' : ""}
   ${ticket('<div class="tools">' + link("demo", "Try sample") + "<small>No sign-in needed</small></div>")}`;
 }
@@ -210,7 +217,11 @@ function chooseView() {
   const { job, chosen } = state,
     selected = new Set(chosen),
     picks = job.source.filter((_, i) => selected.has(i));
-  const automatic = ready() || (state.demo && !GUIDE_ONLY);
+  const missing = picks.reduce(
+    (n, l) => n + l.tracks.filter((t) => !t.artist).length,
+    0,
+  );
+  const automatic = !missing && (ready() || (state.demo && !GUIDE_ONLY));
   const result = browse(job, selected, library);
   library.page = result.page;
   const filtered = library.query.trim() !== "" || library.order === "selected";
@@ -246,7 +257,7 @@ function chooseView() {
   const total =
     quantity(count, "track") +
     (picks.some((l) => l.liked && size(l) === undefined) ? " + likes" : "");
-  return `<h1>Your playlists</h1>${route}
+  return `<h1>Your playlists</h1>${route()}
   ${state.spotify ? "<p>Spotify · <strong>" + esc(state.spotify.name) + "</strong></p>" : ""}
   ${
     job.source.length > result.likes.length + 1
@@ -262,8 +273,9 @@ function chooseView() {
   ${result.total ? `<div class="lists ${result.total === 1 ? "list" : layout}">${result.visible.map(item).join("")}</div>` : filtered ? '<div class="tools"><small>No playlists found</small>' + link("clear-filter", "Reset filters") + "</div>" : ""}
   ${result.pages > 1 ? `<nav class="tools" aria-label="Playlists">${library.page ? link("library-prev", "Previous") : "<span></span>"}<small>Page ${library.page + 1} / ${result.pages}</small>${library.page + 1 < result.pages ? link("library-next", "Next") : "<span></span>"}</nav>` : ""}
   ${result.likes.map(item).join("")}
-  ${picks.some((l) => l.tracks.length) ? '<div class="tools inspect">' + link("inspect", "Preview tracks") + "<small>" + total + "</small></div>" : ""}
-  ${skipped ? "<p>" + skipped + " items skipped at import.</p>" : ""}
+  ${picks.some((l) => l.tracks.length) ? '<div class="tools inspect">' + link("inspect", "Preview tracks") + (picks.every((l) => l.tracks.length) ? link("export", "Export") : "") + "<small>" + total + "</small></div>" : ""}
+  ${missing ? '<p class="notice">' + quantity(missing, "YouTube entry", "YouTube entries") + " without track details. Open links in the guide or export them. Import your library CSV alongside the playlist to fill in missing details.</p>" : ""}
+  ${skipped ? "<p>" + quantity(skipped, "item") + " skipped at import.</p>" : ""}
   ${ticket(action("review", automatic ? (AUTOMATIC_PREVIEW && !state.demo ? "Automatic transfer" : "Review matches") : "Start guide", !picks.length, picks.some((l) => l.tracks.length) ? "" : total) + (automatic && !state.demo && !hasWrites() && count ? link("guide", "Manual guide") : ""))}`;
 }
 function selectedLists() {
@@ -361,7 +373,7 @@ function guideView(guide: Guide) {
     '<div class="tools">' + undo + link("report", "Download CSV") + "</div>";
   const counts = `<div class="tools"><small>${added} marked done · ${skipped} skipped</small><small>${total - added - skipped} left</small></div>`;
   if (!current)
-    return `<h1>Guide complete.</h1>${route}${counts}
+    return `<h1>Guide complete.</h1>${route()}${counts}
       <p>${state.demo ? "Sample complete. No changes were made." : "These are your own marks. Check your playlists and likes in YouTube Music. SongVoy cannot verify changes in another tab."}</p>
       ${ticket((skipped ? action("revisit", "Review skipped") : "") + tools)}`;
   const { list, i, offset } = current;
@@ -376,8 +388,8 @@ function guideView(guide: Guide) {
       state.demo
         ? "<p>Sample only. In a real import, Search music opens YouTube Music in a new tab. Practice marking this song or skipping it.</p>" +
           action("guide-done", "Mark done")
-        : `<p>${instruction} Only the artist and title go into the search.</p>
-      <a class="primary" href="${esc(musicSearch(song))}" target="_blank" rel="noreferrer">Search music<span aria-hidden="true">↗</span></a>`
+        : `<p>${instruction} ${song.videoId ? "Open the video from your file." : "Only the artist and title go into the search."}</p>
+      <a class="primary" href="${esc(musicSearch(song))}" target="_blank" rel="noreferrer">${song.videoId ? "Open video" : "Search music"}<span aria-hidden="true">↗</span></a>`
     }
     <div class="tools">${link("guide-skip", "Skip")}${state.demo ? "" : link("guide-done", "Mark done")}</div>
     ${ticket(tools)}`;
@@ -411,7 +423,7 @@ function reviewView() {
     (n, l) => n + l.tracks.length + Number(!l.liked),
     0,
   );
-  return `<h1>Review matches</h1>${route}
+  return `<h1>Review matches</h1>${route()}
  ${
    demo
      ? "<small>Sample only. No account changes.</small>"
@@ -491,7 +503,7 @@ function transferView() {
   const next =
     !stats.remaining && !stats.verify && (stats.waiting || stats.undecided);
   return `<h1>${finished ? (demo ? "Sample complete." : stats.missed || job.abandoned?.length ? "Finished with skips." : "Transfer complete.") : busy ? "Transferring…" : next ? "Batch complete." : "Review transfer"}</h1>
- ${route}<p>${demo ? "Sample only. Nothing will be sent." : "YouTube channel · <strong>" + esc(job.account!.name) + "</strong>. Playlists are private. Only music recognized by YouTube will appear in YouTube Music."}</p>
+ ${route()}<p>${demo ? "Sample only. Nothing will be sent." : "YouTube channel · <strong>" + esc(job.account!.name) + "</strong>. Playlists are private. Only music recognized by YouTube will appear in YouTube Music."}</p>
  <div class="lists">${collectionRows}</div>${stats.counts}
  ${job.conflict !== undefined ? '<p class="notice">Could not verify “' + esc(job.source[job.conflict].name) + "”. Verify again or stop writing to this playlist and leave it as it is.</p>" + link("abandon", "Skip playlist") : ""}
  ${ticket(`<div class="tools"><span>${finished ? (demo ? "Simulation · " : Object.keys(job.targets).length + " created · ") + quantity(sentLikes, "like") : quantity(stats.creates, "new playlist") + " · " + quantity(stats.likes, "like")}</span>${link("report", "Download CSV")}</div>
@@ -623,7 +635,10 @@ function useSource(source: Collection[], demo: boolean) {
   consent = false;
 }
 const loadFiles = (files: File[]) =>
-  task(async () => useSource(await importSpotify(files), false));
+  task(async () => {
+    const lists = await importPlaylists(files);
+    useSource(lists, false);
+  });
 
 document.addEventListener("keydown", (event) => {
   if (
@@ -722,6 +737,11 @@ app.onclick = (e) => {
   const id = (e.target as Element).closest("button")?.dataset.act;
   if (!id) return;
   if (busy && id !== "pause") return;
+  if (id === "export") {
+    const selected = new Set(state.chosen);
+    openExport(state.job.source.filter((_, i) => selected.has(i)));
+    return;
+  }
   if (id === "inspect") {
     const selected = new Set(state.chosen);
     openSelection(
@@ -886,7 +906,7 @@ app.onclick = (e) => {
         if (
           (GUIDE_ONLY || !state.demo) &&
           !hasWrites() &&
-          (id === "guide" || !ready())
+          (id === "guide" || !ready() || tracks().some((t) => !t.artist))
         ) {
           state.guide = { marks: [], history: [] };
         }

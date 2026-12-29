@@ -24,12 +24,14 @@ export const logo = `<span class="brand" role="img" aria-label="SongVoy"><svg xm
 export const heart = svg(
   '<path d="M12 21 3 12C-3 5 6-2 12 5 18-2 27 5 21 12Z" fill="currentColor"/>',
 );
-export const route =
+export const route = (spotify: boolean) =>
   '<div class="route">' +
-  svg(
-    '<circle r="11.8" cx="12" cy="12" fill="#1cd565"/><path d="M4.6 9Q13 6 19.3 10M5.5 12.6Q12 10.1 18 13.6M6.5 16Q12 14.2 16.7 16.8" stroke="#092518" stroke-width="1.85" stroke-linecap="round" fill="none"/>',
-  ) +
-  'Spotify<span class="arr">' +
+  (spotify
+    ? svg(
+        '<circle r="11.8" cx="12" cy="12" fill="#1cd565"/><path d="M4.6 9Q13 6 19.3 10M5.5 12.6Q12 10.1 18 13.6M6.5 16Q12 14.2 16.7 16.8" stroke="#092518" stroke-width="1.85" stroke-linecap="round" fill="none"/>',
+      ) + "Spotify"
+    : "Playlists") +
+  '<span class="arr">' +
   arrow +
   "</span>" +
   svg(

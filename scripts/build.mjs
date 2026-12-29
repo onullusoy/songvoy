@@ -91,8 +91,8 @@ const manifest = {
   ...(automatic ? { version_name: version + "-beta.1" } : {}),
   version,
   description: !client
-    ? "Open your Spotify export locally and follow a song-by-song guide to rebuild your playlists in YouTube Music."
-    : "Move your own Spotify playlists to private YouTube playlists. Review matches and choose whether to transfer likes.",
+    ? "Import and export playlists locally. Follow a song-by-song guide to rebuild them in YouTube Music."
+    : "Export playlists or rebuild them privately on YouTube. Review matches and choose whether to transfer likes.",
   icons,
   action: { default_title: "Open SongVoy", default_icon: icons },
   background: { service_worker: "background.js" },

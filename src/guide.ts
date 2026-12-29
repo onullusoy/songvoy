@@ -7,6 +7,10 @@ export type Guide = {
 };
 
 export function musicSearch(track: Track) {
+  if (track.videoId)
+    return (
+      "https://music.youtube.com/watch?v=" + encodeURIComponent(track.videoId)
+    );
   const params = new URLSearchParams({ q: track.artist + " " + track.title });
   return "https://music.youtube.com/search?" + params;
 }
