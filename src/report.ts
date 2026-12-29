@@ -9,6 +9,7 @@ export function cell(text: string) {
 }
 
 export function report(job: Transfer, guide?: Guide) {
+  const apple = job.destination === "apple";
   let position = 0;
   const rows = [
     [
@@ -18,7 +19,7 @@ export function report(job: Transfer, guide?: Guide) {
       "Title",
       "Status",
       "Spotify",
-      "YouTube",
+      apple ? "Apple Music" : "YouTube",
       "Destination",
     ],
   ];
@@ -27,7 +28,7 @@ export function report(job: Transfer, guide?: Guide) {
     let index = 0;
     const seen = new Set<string>();
     const target = job.targets[i]
-      ? "https://www.youtube.com/playlist?list=" +
+      ? (apple ? "" : "https://www.youtube.com/playlist?list=") +
         encodeURIComponent(job.targets[i])
       : "";
     list.tracks.forEach((track, j) => {
@@ -76,12 +77,16 @@ export function report(job: Transfer, guide?: Guide) {
               : "Waiting"
           : status,
         source ? "https://open.spotify.com/track/" + source[1] : "",
-        guide
-          ? musicSearch(track)
-          : id
-            ? "https://www.youtube.com/watch?v=" + encodeURIComponent(id)
-            : "https://www.youtube.com/results?search_query=" +
-              encodeURIComponent(track.artist + " " + track.title),
+        apple
+          ? id
+            ? "https://music.apple.com/song/" + encodeURIComponent(id)
+            : ""
+          : guide
+            ? musicSearch(track)
+            : id
+              ? "https://www.youtube.com/watch?v=" + encodeURIComponent(id)
+              : "https://www.youtube.com/results?search_query=" +
+                encodeURIComponent(track.artist + " " + track.title),
         target,
       ]);
     });

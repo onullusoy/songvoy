@@ -14,6 +14,7 @@ export type Track = {
 export type Collection = {
   name: string;
   liked: boolean;
+  savedSongs?: boolean;
   tracks: Track[];
   skipped: number;
   sourceId?: string;

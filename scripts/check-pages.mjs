@@ -1,3 +1,4 @@
+import { checkAutomatic } from "./check-automatic.mjs";
 import { checkPlatforms } from "./check-platforms.mjs";
 import { chromium } from "playwright";
 import { mkdir, readFile, readdir } from "node:fs/promises";
@@ -18,9 +19,11 @@ const assets = [
   "privacy.html",
 ];
 assert.deepEqual((await readdir(dir)).sort(), assets.sort());
+const bundle = await readFile(dir + "app.js", "utf8");
+const configured = bundle.includes("apps.googleusercontent.com");
 assert.doesNotMatch(
-  await readFile(dir + "app.js", "utf8"),
-  /chrome\.identity|googleusercontent\.com|youtube\.googleapis\.com|(?:api|accounts)\.spotify\.com|fetch\(/,
+  bundle,
+  /chrome\.identity|(?:api|accounts)\.spotify\.com|client_secret|api\.music\.apple\.com|js-cdn\.music\.apple\.com/,
 );
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 await mkdir("artifacts", { recursive: true });
@@ -72,7 +75,9 @@ try {
   };
   const response = await page.goto(base);
   assert.equal(response.status(), 200);
-  await page.getByText("Web guide", { exact: true }).waitFor();
+  await page
+    .getByText(configured ? "Web beta" : "Web guide", { exact: true })
+    .waitFor();
   await capture("start");
   await checkPlatforms(page, click, capture);
   await click("demo");
@@ -105,7 +110,7 @@ try {
   await page.getByRole("dialog").getByText("2 of 2").waitFor();
   await page.getByRole("button", { name: "Close" }).click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
-  await click("review");
+  await click(configured ? "guide" : "review");
   assert.equal(
     await page.locator("a.primary").getAttribute("href"),
     "https://music.youtube.com/search?q=Pearl+Current+Sundown",
@@ -119,13 +124,31 @@ try {
   await click("reset");
   await page.reload();
   await page.locator("#files").waitFor({ state: "attached" });
+  assert.deepEqual(unexpected, []);
+  assert.equal(
+    await page.locator('[data-act="read-apple"],#destination').count(),
+    0,
+  );
+  if (configured) {
+    await checkAutomatic(page, click, capture, true);
+    await click("clear");
+    await page.getByText("Import from account").click();
+    await click("read-youtube");
+    await page.getByText("0 selected").waitFor();
+    await page.locator("[data-list]").first().check();
+    await click("review");
+    await click("connect");
+    await click("search");
+    await page.getByText("1 matched").waitFor();
+    await click("reset");
+  }
   await page.goto(base + "privacy.html");
   await page.getByRole("heading", { name: "Privacy", exact: true }).waitFor();
   assert.deepEqual(unexpected, []);
   assert.deepEqual(errors, []);
   console.log(
     (live ? "Live" : "Staged") +
-      " Pages guide passed: sample, ZIP, selection, preview, search link, resume, finish, clear and privacy. No third-party requests.",
+      " Pages guide passed: sample, ZIP, selection, preview, search link, resume, finish, clear and privacy. Account requests intercepted. No external writes.",
   );
 } finally {
   await browser.close();

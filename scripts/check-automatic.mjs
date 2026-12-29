@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { strToU8, zipSync } from "fflate";
 
-export async function checkAutomatic(page, click, screen) {
-  assert.equal(
-    new URL(page.url()).hostname,
-    "bbblfhbmiagjhifglgckddiejejbkoge",
-  );
+export async function checkAutomatic(page, click, screen, web = false) {
+  if (!web)
+    assert.equal(
+      new URL(page.url()).hostname,
+      "bbblfhbmiagjhifglgckddiejejbkoge",
+    );
   const queries = [],
     inserted = [],
     writes = [];
@@ -17,78 +18,152 @@ export async function checkAutomatic(page, click, screen) {
     snippet: { title: "Night train", channelId: channel.id },
     status: { privacyStatus: "private" },
   };
-  await page.context().route(/^https?:/, async (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    assert.equal(url.origin, "https://youtube.googleapis.com");
-    const op = url.pathname.split("/v3/")[1];
-    const send = (json) => route.fulfill({ json });
-    if (req.method() === "POST") {
-      const body = req.postDataJSON();
-      writes.push(op);
-      if (op === "playlists") {
-        assert.equal(body.status.privacyStatus, "private");
-        assert.equal(body.snippet.title, playlist.snippet.title);
-        return send({ id: playlist.id });
+  if (web)
+    await page
+      .context()
+      .route("https://accounts.google.com/gsi/client", (route) =>
+        route.fulfill({
+          contentType: "text/javascript",
+          body: `
+    window.google={accounts:{oauth2:{initTokenClient:({callback,scope,client_id})=>({
+      requestAccessToken(){
+        const mode=window.grantMode;
+        if(!client_id.endsWith(".apps.googleusercontent.com")||scope!=="https://www.googleapis.com/auth/youtube.force-ssl") throw Error("OAuth configuration");
+        callback(mode==="deny"?{error:"access_denied"}:{scope,access_token:mode==="other"?"other":"synthetic",expires_in:3600});
       }
-      assert.equal(op, "playlistItems");
-      assert.equal(body.snippet.playlistId, playlist.id);
-      inserted.push(body.snippet.resourceId.videoId);
-      return send({ id: "item" });
-    }
-    if (op === "channels") return send({ items: [channel] });
-    if (op === "search") {
-      const title = url.searchParams.get("q").slice("Artist ".length);
-      queries.push(title);
-      if (title === "Uncertain")
-        return send({
-          items: [
-            {
-              id: { videoId: "cover" },
-              snippet: { title, channelTitle: "Cover band" },
-            },
-            {
-              id: { videoId: "live" },
-              snippet: {
-                title: "Uncertain (Live)",
-                channelTitle: "Artist - Topic",
+    })}}};`,
+        }),
+      );
+  await page
+    .context()
+    .route(
+      web ? "https://youtube.googleapis.com/**" : /^https?:/,
+      async (route) => {
+        const req = route.request();
+        const url = new URL(req.url());
+        assert.equal(url.origin, "https://youtube.googleapis.com");
+        const op = url.pathname.split("/v3/")[1];
+        const send = (json) => route.fulfill({ json });
+        if (req.method() === "POST") {
+          const body = req.postDataJSON();
+          writes.push(op);
+          if (op === "playlists") {
+            assert.equal(body.status.privacyStatus, "private");
+            assert.equal(body.snippet.title, playlist.snippet.title);
+            return send({ id: playlist.id });
+          }
+          assert.equal(op, "playlistItems");
+          assert.equal(body.snippet.playlistId, playlist.id);
+          inserted.push(body.snippet.resourceId.videoId);
+          // Simulate a committed write followed by an unreadable response.
+          if (web && inserted.length === 1)
+            return route.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: "{",
+            });
+          return send({ id: "item" });
+        }
+        if (web)
+          assert.match(
+            req.headers().authorization,
+            /^Bearer (synthetic|other)$/,
+          );
+        if (op === "channels")
+          return send({
+            items: [
+              req.headers().authorization === "Bearer other"
+                ? { ...channel, id: "other-channel" }
+                : channel,
+            ],
+          });
+        if (web && op === "playlists" && url.searchParams.get("mine"))
+          return send({ items: [{ ...playlist, id: "source" }] });
+        if (
+          web &&
+          op === "playlistItems" &&
+          url.searchParams.get("playlistId") === "source"
+        )
+          return send({
+            items: [
+              {
+                snippet: {
+                  title: "Takeout",
+                  videoOwnerChannelTitle: "Artist - Topic",
+                  resourceId: { videoId: "video074321" },
+                },
               },
-            },
-          ],
+            ],
+          });
+        if (
+          web &&
+          op === "videos" &&
+          url.searchParams.get("id") === "video074321"
+        )
+          return send({
+            items: [
+              {
+                id: "video074321",
+                snippet: { title: "Takeout", channelTitle: "Artist - Topic" },
+              },
+            ],
+          });
+        if (op === "search") {
+          const title = url.searchParams.get("q").slice("Artist ".length);
+          queries.push(title);
+          if (title === "Uncertain")
+            return send({
+              items: [
+                {
+                  id: { videoId: "cover" },
+                  snippet: { title, channelTitle: "Cover band" },
+                },
+                {
+                  id: { videoId: "live" },
+                  snippet: {
+                    title: "Uncertain (Live)",
+                    channelTitle: "Artist - Topic",
+                  },
+                },
+              ],
+            });
+          return send({
+            items: [
+              {
+                id: { videoId: "vid" + songs.indexOf(title) },
+                snippet: {
+                  title,
+                  channelTitle: "Artist - Topic",
+                },
+              },
+            ],
+          });
+        }
+        if (op === "videos")
+          return send({
+            items: [
+              { id: "cover", contentDetails: { duration: "PT3M" } },
+              { id: "live", contentDetails: { duration: "PT3M16S" } },
+            ],
+          });
+        if (op === "playlists") return send({ items: [playlist] });
+        assert.equal(op, "playlistItems");
+        return send({
+          items: inserted.map((videoId, position) => ({
+            snippet: { position, resourceId: { videoId } },
+          })),
         });
-      return send({
-        items: [
-          {
-            id: { videoId: "vid" + songs.indexOf(title) },
-            snippet: {
-              title,
-              channelTitle: "Artist - Topic",
-            },
-          },
-        ],
-      });
-    }
-    if (op === "videos")
-      return send({
-        items: [
-          { id: "cover", contentDetails: { duration: "PT3M" } },
-          { id: "live", contentDetails: { duration: "PT3M16S" } },
-        ],
-      });
-    if (op === "playlists") return send({ items: [playlist] });
-    assert.equal(op, "playlistItems");
-    return send({
-      items: inserted.map((videoId, position) => ({
-        snippet: { position, resourceId: { videoId } },
-      })),
-    });
-  });
+      },
+    );
   const mock = () =>
-    page.evaluate(() => {
-      chrome.identity.getAuthToken = async () => ({ token: "synthetic" });
-    });
+    web
+      ? Promise.resolve()
+      : page.evaluate(() => {
+          chrome.identity.getAuthToken = async () => ({ token: "synthetic" });
+        });
   await mock();
-  await page.getByText(/Only approved Google test accounts/).waitFor();
+  if (!web)
+    await page.getByText(/Only approved Google test accounts/).waitFor();
   await screen("import");
   const zip = zipSync({
     "Playlist1.json": strToU8(
@@ -127,6 +202,12 @@ export async function checkAutomatic(page, click, screen) {
   await modal.waitFor({ state: "detached" });
   assert.deepEqual(queries, []);
   await click("review");
+  if (web) {
+    await page.evaluate(() => (window.grantMode = "deny"));
+    await click("connect");
+    await page.getByText(/permission was not granted/).waitFor();
+    await page.evaluate(() => (window.grantMode = "ok"));
+  }
   await click("connect");
   await page.getByText("Test channel").waitFor();
   await click("search");
@@ -163,9 +244,34 @@ export async function checkAutomatic(page, click, screen) {
   assert.deepEqual(writes, []);
   assert(await page.locator('[data-act="transfer"]').isDisabled());
   await page.getByText("25 tracks", { exact: true }).waitFor();
+  if (web) {
+    await page.evaluate(() => (window.grantMode = "other"));
+    await page.locator("#confirm").check();
+    await click("transfer");
+    await page.getByText(/account changed/).waitFor();
+    assert.deepEqual(writes, []);
+    await page.evaluate(() => (window.grantMode = "ok"));
+    await click("back");
+    await click("connect");
+    await click("confirm");
+  }
   await page.locator("#confirm").check();
   await screen("confirm");
   await click("transfer");
+  if (web) {
+    await page.getByText("Already added").waitFor();
+    await page.reload();
+    await page.getByText("Already added").waitFor();
+    await page.evaluate(() => (window.grantMode = "other"));
+    await click("applied");
+    await page.getByText(/account changed/).waitFor();
+    assert.equal(inserted.length, 1);
+    assert.equal(await page.locator('[data-act="back"]').count(), 0);
+    await page.evaluate(() => (window.grantMode = "ok"));
+    await click("applied");
+    await page.locator("#confirm").check();
+    await click("transfer");
+  }
   await page.getByText("Transfer complete.").waitFor();
   assert.deepEqual(inserted, [...songs.map((_, i) => "vid" + i), "vid0"]);
   assert.deepEqual(writes, [
@@ -174,6 +280,7 @@ export async function checkAutomatic(page, click, screen) {
   ]);
   await page.getByText("Verified", { exact: true }).waitFor();
   console.log(
-    "Automatic ZIP passed with intercepted requests: one search run, 25 unique queries, one uncertain match skipped, 25 ordered entries, private playlist, explicit consent and verification.",
+    (web ? "Web beta" : "Automatic ZIP") +
+      " passed with intercepted requests: one search run, 25 unique queries, one uncertain match skipped, 25 ordered entries, private playlist, explicit consent and verification.",
   );
 }

@@ -1,3 +1,4 @@
+import type { Collection } from "./archive.ts";
 import {
   PlaylistMismatch,
   ItemRejected,
@@ -17,6 +18,7 @@ export function youtube(
   invalidate?: (token: string) => Promise<void>,
   pause?: AbortSignal,
 ): Destination & {
+  readPlaylists(): Promise<Collection[]>;
   checkTarget(id: string, channel: string, title: string): Promise<void>;
 } {
   async function request(
@@ -161,7 +163,81 @@ export function youtube(
         throw Error("No YouTube channel was found for this account.");
       return { id: channel.id, name: channel.snippet.title };
     },
+    async readPlaylists() {
+      const lists: Collection[] = [];
+      let count = 0;
+      async function* rows(path: string, params: Record<string, string>) {
+        const seen = new Set<string>();
+        let pageToken = "";
+        do {
+          if (seen.has(pageToken))
+            throw Error("Repeated YouTube page. Try again later.");
+          seen.add(pageToken);
+          const page = await request(path, {
+            ...params,
+            part: "snippet",
+            maxResults: "50",
+            ...(pageToken && { pageToken }),
+          });
+          if (!Array.isArray(page.items))
+            throw Error("Incomplete YouTube playlist data.");
+          yield* page.items;
+          pageToken = page.nextPageToken || "";
+        } while (pageToken);
+      }
+      for await (const row of rows("playlists", { mine: "true" })) {
+        if (!row.id || !row.snippet?.title) continue;
+        const list: Collection = {
+          name: row.snippet.title,
+          liked: false,
+          skipped: 0,
+          fileSource: true,
+          tracks: [],
+        };
+        for await (const item of rows("playlistItems", {
+          playlistId: row.id,
+        })) {
+          if (++count > 250000)
+            throw Error(
+              "Too many tracks. Import selected Takeout files instead.",
+            );
+          const snippet = item.snippet,
+            videoId = snippet?.resourceId?.videoId;
+          if (
+            !/^[A-Za-z0-9_-]{11}$/.test(videoId || "") ||
+            !snippet?.title ||
+            !snippet.videoOwnerChannelTitle
+          ) {
+            list.skipped++;
+            continue;
+          }
+          list.tracks.push({
+            videoId,
+            title: snippet.title,
+            artist: snippet.videoOwnerChannelTitle.replace(/ - Topic$/i, ""),
+          });
+        }
+        if (list.tracks.length) lists.push(list);
+      }
+      if (!lists.length)
+        throw Error("No available playlists found on this channel.");
+      return lists;
+    },
     async search(track) {
+      if (track.videoId) {
+        const row = (
+          await request("videos", { part: "snippet", id: track.videoId })
+        ).items?.find((item: { id: string }) => item.id === track.videoId);
+        if (row?.snippet?.title && row.snippet.channelTitle)
+          return [
+            {
+              id: track.videoId,
+              title: plain(row.snippet.title),
+              channel: plain(row.snippet.channelTitle),
+            },
+          ];
+        if (!track.artist) return [];
+      }
       const params = {
         part: "snippet",
         type: "video",

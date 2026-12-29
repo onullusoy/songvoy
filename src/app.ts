@@ -1,3 +1,4 @@
+import { webApple, webGoogle, forgetApple, forgetGoogle } from "./web-auth.ts";
 import { browse, defaultLibrary, size, toggleResults } from "./library.ts";
 import { openSelection } from "./inspect.ts";
 import { Decisions } from "./decisions.ts";
@@ -18,6 +19,7 @@ import { openExport } from "./export-dialog.ts";
 import { importPlaylists, type Collection } from "./archive.ts";
 import {
   abandon,
+  AccountMismatch,
   isSkipped,
   connect,
   included,
@@ -71,15 +73,22 @@ let state = fresh(),
   filter = "",
   consent = false;
 const app = document.querySelector<HTMLElement>("#app")!;
+declare const APPLE_ENABLED: boolean;
 declare const GOOGLE_ENABLED: boolean;
 declare const GUIDE_ONLY: boolean;
 declare const WEB_GUIDE: boolean;
 declare const AUTOMATIC_PREVIEW: boolean;
+const apple = () => state.job.destination === "apple";
 const ready = () =>
-  GOOGLE_ENABLED &&
-  !!globalThis.chrome?.runtime?.getManifest?.().oauth2?.client_id &&
-  !!chrome.identity?.getAuthToken;
+  apple()
+    ? APPLE_ENABLED
+    : WEB_GUIDE
+      ? GOOGLE_ENABLED
+      : GOOGLE_ENABLED &&
+        !!globalThis.chrome?.runtime?.getManifest?.().oauth2?.client_id &&
+        !!chrome.identity?.getAuthToken;
 async function token(interactive = false) {
+  if (WEB_GUIDE) return webGoogle(controller.signal);
   if (!ready())
     throw Error("Google connection requires the configured Chrome extension.");
   try {
@@ -92,8 +101,17 @@ async function token(interactive = false) {
     "Google access unavailable. Sign in to Chrome with your test account, then reconnect.",
   );
 }
-const invalidate = (token: string) =>
-  chrome.identity.removeCachedAuthToken({ token });
+const invalidate = async (token: string) => {
+  if (WEB_GUIDE) forgetGoogle(token);
+  else await chrome.identity.removeCachedAuthToken({ token });
+};
+async function disconnect() {
+  if (WEB_GUIDE) {
+    forgetGoogle();
+    if (APPLE_ENABLED) await forgetApple();
+  } else if (GOOGLE_ENABLED && ready())
+    await chrome.identity.clearAllCachedAuthTokens().catch(() => {});
+}
 declare const SPOTIFY_CLIENT_ID: string;
 // Keep the OAuth and Web API adapters out of archive-only builds.
 const source =
@@ -134,6 +152,10 @@ function download() {
 
 // A single token binds the whole write session to the channel we verify.
 async function destination() {
+  if (apple()) {
+    if (APPLE_ENABLED) return webApple(controller.signal);
+    throw Error("Apple Music is unavailable in this deployment.");
+  }
   if (GOOGLE_ENABLED) {
     const access = await token(true);
     return youtube(async () => access, invalidate, controller.signal);
@@ -187,11 +209,17 @@ function preview(): Collection[] {
   }));
 }
 function route() {
-  return transferRoute(!state.job.source.some((l) => l.fileSource));
+  return apple()
+    ? '<div class="route">Playlists <span class="arr">' +
+        arrow +
+        "</span> Apple Music</div>"
+    : transferRoute(!state.job.source.some((l) => l.fileSource));
 }
 function importView() {
   const mode = WEB_GUIDE
-    ? "<strong>Web guide</strong> · Export selected playlists or rebuild them in YouTube Music one track at a time. Your files stay in this browser."
+    ? GOOGLE_ENABLED
+      ? "<strong>Web beta</strong> · Transfer to private YouTube playlists with an approved Google test account. Anyone can use the manual guide or export files."
+      : "<strong>Web guide</strong> · Export selected playlists or rebuild them in YouTube Music one track at a time. Your files stay in this browser."
     : AUTOMATIC_PREVIEW
       ? "<strong>Automatic beta</strong> · Only approved Google test accounts can connect. Review matches before SongVoy creates private playlists."
       : ready()
@@ -202,12 +230,13 @@ function importView() {
   ${source ? "<p>Read your profile and your own playlists. Liked Songs are read only if you select them. Your Spotify library stays unchanged.</p>" + action("spotify", "Connect Spotify") : ""}
   <label class="drop" id="drop"><input id="files" type="file" accept=".zip,.json,.xml,.csv,.tsv,.txt" multiple ${busy ? "disabled" : ""}>
   <span class="primary">Import files${arrow}</span><small>Choose or drop ZIP, JSON, XML, CSV or text files</small></label>
+  ${WEB_GUIDE && (GOOGLE_ENABLED || APPLE_ENABLED) ? '<details><summary>Import from account</summary><p>Import your own playlists and track details. Only approved testers can connect to YouTube. By connecting, you agree to the <a target="_blank" rel="noreferrer" href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>.</p><div class="tools">' + (GOOGLE_ENABLED ? link("read-youtube", "Connect YouTube") : "") + (APPLE_ENABLED ? link("read-apple", "Connect Apple") : "") + "</div></details>" : ""}
   <p>${mode}</p>
   <details><summary>How do I get my files?</summary><p><strong>Spotify</strong> · Request Account data in <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify privacy settings ↗</a>. Import the ZIP as it arrives, or choose your playlist and library JSON files. No Premium needed.</p>
   <p><strong>Apple Music</strong> · On Mac, use File → Library → Export Playlist. Choose XML or Unicode text.</p>
   <p><strong>YouTube Music</strong> · In <a href="https://takeout.google.com/" target="_blank" rel="noreferrer">Google Takeout ↗</a>, include playlists and your music library. Open their ZIP or select the video and library CSV files together.</p>
-  <p><strong>Deezer &amp; TIDAL</strong> · Choose playlist CSV files with title and artist columns. See <a href="https://github.com/onullusoy/songvoy/blob/main/docs/platforms.md" target="_blank" rel="noreferrer">file instructions ↗</a> for third-party options and limits.</p></details>
-  ${WEB_GUIDE ? '<details><summary>Can I transfer automatically?</summary><p>The <a href="https://github.com/onullusoy/songvoy#chrome-extensions" target="_blank" rel="noreferrer">automatic Chrome beta ↗</a> is available to approved Google testers. It uses separate storage. Start there before importing if you have access.</p></details>' : ""}
+  <p><strong>Deezer &amp; TIDAL</strong> · Choose playlist CSV files with title and artist columns. See <a href="https://github.com/onullusoy/songvoy/blob/main/docs/platforms.md" target="_blank" rel="noreferrer">file instructions ↗</a> for supported columns and limits.</p></details>
+  ${WEB_GUIDE && !GOOGLE_ENABLED ? '<details><summary>Can I transfer automatically?</summary><p>The <a href="https://github.com/onullusoy/songvoy#chrome-extensions" target="_blank" rel="noreferrer">automatic Chrome beta ↗</a> is available to approved Google testers. It uses separate storage. Start there before importing if you have access.</p></details>' : ""}
   ${ticket('<div class="tools">' + link("demo", "Try sample") + "<small>No sign-in needed</small></div>")}`;
 }
 function quantity(n: number, noun: string, plural = noun + "s") {
@@ -221,7 +250,7 @@ function chooseView() {
     (n, l) => n + l.tracks.filter((t) => !t.artist).length,
     0,
   );
-  const automatic = !missing && (ready() || (state.demo && !GUIDE_ONLY));
+  const automatic = state.demo ? !GUIDE_ONLY : ready();
   const result = browse(job, selected, library);
   library.page = result.page;
   const filtered = library.query.trim() !== "" || library.order === "selected";
@@ -258,6 +287,7 @@ function chooseView() {
     quantity(count, "track") +
     (picks.some((l) => l.liked && size(l) === undefined) ? " + likes" : "");
   return `<h1>Your playlists</h1>${route()}
+  ${APPLE_ENABLED && !state.demo && !hasWrites() ? '<label for="destination">Destination</label><select class="finder" id="destination" ' + (busy ? "disabled" : "") + ">" + (GOOGLE_ENABLED ? '<option value="youtube">YouTube Music</option>' : "") + '<option value="apple" ' + (apple() ? "selected" : "") + ">Apple Music</option></select>" : ""}
   ${state.spotify ? "<p>Spotify · <strong>" + esc(state.spotify.name) + "</strong></p>" : ""}
   ${
     job.source.length > result.likes.length + 1
@@ -274,9 +304,9 @@ function chooseView() {
   ${result.pages > 1 ? `<nav class="tools" aria-label="Playlists">${library.page ? link("library-prev", "Previous") : "<span></span>"}<small>Page ${library.page + 1} / ${result.pages}</small>${library.page + 1 < result.pages ? link("library-next", "Next") : "<span></span>"}</nav>` : ""}
   ${result.likes.map(item).join("")}
   ${picks.some((l) => l.tracks.length) ? '<div class="tools inspect">' + link("inspect", "Preview tracks") + (picks.every((l) => l.tracks.length) ? link("export", "Export") : "") + "<small>" + total + "</small></div>" : ""}
-  ${missing ? '<p class="notice">' + quantity(missing, "YouTube entry", "YouTube entries") + " without track details. Open links in the guide or export them. Import your library CSV alongside the playlist to fill in missing details.</p>" : ""}
+  ${missing ? '<p class="notice">' + quantity(missing, "YouTube entry", "YouTube entries") + " without track details. Import the library CSV for details, or open the original links in the guide.</p>" : ""}
   ${skipped ? "<p>" + quantity(skipped, "item") + " skipped at import.</p>" : ""}
-  ${ticket(action("review", automatic ? (AUTOMATIC_PREVIEW && !state.demo ? "Automatic transfer" : "Review matches") : "Start guide", !picks.length, picks.some((l) => l.tracks.length) ? "" : total) + (automatic && !state.demo && !hasWrites() && count ? link("guide", "Manual guide") : ""))}`;
+  ${ticket(action("review", automatic ? ((AUTOMATIC_PREVIEW || WEB_GUIDE) && !state.demo ? "Automatic transfer" : "Review matches") : "Start guide", !picks.length || (apple() && !!missing), picks.some((l) => l.tracks.length) ? "" : total) + (automatic && !apple() && !state.demo && !hasWrites() && count ? link("guide", "Manual guide") : ""))}`;
 }
 function selectedLists() {
   return state.job.source.filter((_, i) => included(state.job, i));
@@ -427,9 +457,11 @@ function reviewView() {
  ${
    demo
      ? "<small>Sample only. No account changes.</small>"
-     : `<p>${job.account ? "YouTube channel · <strong>" + esc(job.account.name) + "</strong>" : "Connect your YouTube channel to search for matches."} Search sends song titles and artists to YouTube. No changes until you confirm. By using YouTube you agree to its <a href="https://www.youtube.com/t/terms" rel="noreferrer" target="_blank">Terms of Service</a>.</p>
+     : apple()
+       ? `<p>Match titles and artists with the Apple Music catalog. No changes until you confirm. Keep this tab open during transfer.</p>${job.account ? '<div class="tools"><strong>Apple Music connected</strong>' + (hasWrites() ? "" : link("switch", "Switch account")) + "</div>" : action("connect", "Connect Apple", !ready())}`
+       : `<p>${job.account ? "YouTube channel · <strong>" + esc(job.account.name) + "</strong>" : "Connect your YouTube channel to search for matches."} Matching sends song titles and artists or video IDs to YouTube. No changes until you confirm. By using YouTube you agree to its <a href="https://www.youtube.com/t/terms" rel="noreferrer" target="_blank">Terms of Service</a>.</p>
  <details><summary>${quantity(all.length - searched, "search", "searches")} left · up to ${50 * workload} write units</summary><p>Shared daily limits: 100 searches and 10,000 general units. ${all.length > searched ? "Allow at least " + quantity(Math.ceil((all.length - searched) / 100), "daily search allocation") + "." : ""} Each playlist, entry or like costs 50 units. Reads cost extra.</p></details>
- ${!ready() ? '<p class="notice">Live search needs the configured Chrome extension. You can still inspect your export or try a sample.</p>' : ""}
+ ${!ready() ? '<p class="notice">Automatic matching is unavailable in this build. You can still inspect your export or try a sample.</p>' : ""}
  ${job.account ? '<div class="tools">' + link("connect", "Reconnect") + (hasWrites() ? "" : link("switch", "Switch account")) + "</div>" : action("connect", "Connect Google", !ready())}`
  }
  ${
@@ -458,10 +490,12 @@ function recovery(job: Transfer) {
   return `<p><strong>${esc(list.name)}</strong> · ${esc(what)}</p>
  ${
    job.pending
-     ? `<p>Check <a href="https://www.youtube.com/feed/playlists" target="_blank" rel="noreferrer">YouTube ↗</a> first. Retrying a completed action could create a duplicate.</p>
+     ? apple()
+       ? `<p>Check your Apple Music library first. A retry can create a duplicate.</p>${issue.create ? '<input id="existing" placeholder="Apple Music library playlist ID" aria-label="Apple Music library playlist ID">' : ""}${link("applied", "Already added")}`
+       : `<p>Check <a href="https://www.youtube.com/feed/playlists" target="_blank" rel="noreferrer">YouTube ↗</a> first. Retrying a completed action could create a duplicate.</p>
  ${issue.create ? '<input id="existing" placeholder="Existing YouTube playlist URL" aria-label="Existing YouTube playlist URL">' : ""}
  ${link("applied", "Already added")}`
-     : "<p>YouTube declined this change.</p>"
+     : "<p>The destination declined this change.</p>"
  }
  <div class="tools">${link("retry", "Allow retry")}${link("skip", issue.create ? "Skip playlist" : "Skip track")}</div>`;
 }
@@ -485,7 +519,7 @@ function transferView() {
               : !busy && !started(job, i)
                 ? quantity(n, l.liked ? "like" : "track")
                 : (job.cursors[i] || 0) + " / " + n;
-      return `<div class="row">${icon(i, l.liked, l.name)}<span>${target ? '<a target="_blank" rel="noreferrer" href="https://www.youtube.com/playlist?list=' + encodeURIComponent(target) + '">' + name + " ↗</a>" : name}</span><small>${status}</small></div>`;
+      return `<div class="row">${icon(i, l.liked, l.name)}<span>${target && !apple() ? '<a target="_blank" rel="noreferrer" href="https://www.youtube.com/playlist?list=' + encodeURIComponent(target) + '">' + name + " ↗</a>" : name}</span><small>${status}</small></div>`;
     })
     .join("");
   const locked = !!(job.pending || job.rejected);
@@ -503,7 +537,7 @@ function transferView() {
   const next =
     !stats.remaining && !stats.verify && (stats.waiting || stats.undecided);
   return `<h1>${finished ? (demo ? "Sample complete." : stats.missed || job.abandoned?.length ? "Finished with skips." : "Transfer complete.") : busy ? "Transferring…" : next ? "Batch complete." : "Review transfer"}</h1>
- ${route()}<p>${demo ? "Sample only. Nothing will be sent." : "YouTube channel · <strong>" + esc(job.account!.name) + "</strong>. Playlists are private. Only music recognized by YouTube will appear in YouTube Music."}</p>
+ ${route()}<p>${demo ? "Sample only. Nothing will be sent." : apple() ? "Apple Music · Private playlists only. Keep this tab open until verification finishes." : "YouTube channel · <strong>" + esc(job.account!.name) + "</strong>. Playlists are private. Only music recognized by YouTube will appear in YouTube Music."}</p>
  <div class="lists">${collectionRows}</div>${stats.counts}
  ${job.conflict !== undefined ? '<p class="notice">Could not verify “' + esc(job.source[job.conflict].name) + "”. Verify again or stop writing to this playlist and leave it as it is.</p>" + link("abandon", "Skip playlist") : ""}
  ${ticket(`<div class="tools"><span>${finished ? (demo ? "Simulation · " : Object.keys(job.targets).length + " created · ") + quantity(sentLikes, "like") : quantity(stats.creates, "new playlist") + " · " + quantity(stats.likes, "like")}</span>${link("report", "Download CSV")}</div>
@@ -514,7 +548,7 @@ function transferView() {
        ? recovery(job)
        : next
          ? action("more", "Continue review")
-         : `<label class="check"><input type="checkbox" id="confirm" ${consent ? "checked" : ""} ${busy ? "disabled" : ""}>I approve ${quantity(stats.creates, "new private playlist")}, ${quantity(stats.remaining - stats.likes, "playlist entry", "playlist entries")} and ${quantity(stats.likes, "YouTube like")}${demo ? " in this simulation" : ""}.</label>
+         : `<label class="check"><input type="checkbox" id="confirm" ${consent ? "checked" : ""} ${busy ? "disabled" : ""}>I approve ${quantity(stats.creates, "new private playlist")}, ${quantity(stats.remaining - stats.likes, "playlist entry", "playlist entries")} ${apple() ? "" : "and " + quantity(stats.likes, "YouTube like")}${demo ? " in this simulation" : ""}.</label>
  ${action("transfer", demo ? "Simulate transfer" : !stats.remaining ? "Verify results" : hasWrites() ? "Resume transfer" : "Start transfer", !consent)}`
  }`)}`;
 }
@@ -603,6 +637,7 @@ async function task(fn: () => Promise<void>) {
     if (stop && !state.finished) warning = "Paused. Resume when ready.";
   } catch (e) {
     if (state.step === 1) source?.disconnect();
+    if (WEB_GUIDE && e instanceof AccountMismatch) forgetGoogle();
     warning =
       e instanceof DOMException && e.name === "AbortError"
         ? "Paused. Resume when ready."
@@ -692,6 +727,37 @@ app.oninput = (e) => {
 app.onchange = async (e) => {
   const el = e.target as HTMLInputElement;
   if (el.id === "files" && el.files?.length) return loadFiles([...el.files]);
+  if (
+    el.id === "destination" &&
+    APPLE_ENABLED &&
+    !busy &&
+    !hasWrites() &&
+    state.step === 2
+  ) {
+    if (
+      Object.keys(state.job.matches).length &&
+      !confirm("Change destination and discard current matches?")
+    ) {
+      draw();
+      return;
+    }
+    const source = state.job.source;
+    for (const list of source) {
+      if (list.liked) {
+        list.liked = false;
+        list.savedSongs = true;
+      }
+      if (list.savedSongs && el.value === "youtube") list.liked = true;
+    }
+    // Never carry an ordinary playlist selection over into an opt-in like.
+    state.chosen = state.chosen.filter((i) => !source[i].liked);
+    state.job = start(source);
+    state.job.destination = el.value === "apple" ? "apple" : "youtube";
+    decisions.clear();
+    consent = false;
+    await task(async () => {});
+    return;
+  }
   if (el.id === "confirm") {
     consent = el.checked;
     draw();
@@ -829,13 +895,32 @@ app.onclick = (e) => {
         library = defaultLibrary();
         source?.disconnect();
         spotifyActive = false;
-        if (GOOGLE_ENABLED && !state.demo && ready())
-          await chrome.identity.clearAllCachedAuthTokens().catch(() => {});
+        if (!state.demo) await disconnect();
         state = fresh();
         page = 0;
         filter = "";
         consent = false;
         break;
+      case "read-apple":
+      case "read-youtube": {
+        if (!WEB_GUIDE || state.step !== 1) return;
+        const isApple = id === "read-apple";
+        if (!isApple) forgetGoogle();
+        if (isApple ? !APPLE_ENABLED : !GOOGLE_ENABLED) return;
+        const api =
+          APPLE_ENABLED && isApple
+            ? await webApple(controller.signal)
+            : await destination();
+        showProgress("Reading playlists…");
+        const lists = await api.readPlaylists();
+        if (!lists.length) throw Error("No available playlists found.");
+        if (!stop) {
+          for (const list of lists) list.fileSource = true;
+          useSource(lists, false);
+          state.chosen = [];
+        }
+        break;
+      }
       case "spotify": {
         if (!source) return;
         const { account, lists } = await source.library(controller.signal);
@@ -906,7 +991,7 @@ app.onclick = (e) => {
         if (
           (GUIDE_ONLY || !state.demo) &&
           !hasWrites() &&
-          (id === "guide" || !ready() || tracks().some((t) => !t.artist))
+          (id === "guide" || !ready() || (state.demo && GUIDE_ONLY))
         ) {
           state.guide = { marks: [], history: [] };
         }
@@ -924,6 +1009,7 @@ app.onclick = (e) => {
         if (state.guide?.history.length) return;
         delete state.guide;
         if (state.step === 2) {
+          if (WEB_GUIDE && !state.demo) await disconnect();
           source?.disconnect();
           state = fresh();
           filter = "";
@@ -938,12 +1024,13 @@ app.onclick = (e) => {
         consent = false;
         break;
       case "connect":
+        if (WEB_GUIDE && !apple()) forgetGoogle();
         await connect(job, await destination());
         break;
       case "switch":
         if (hasWrites()) return;
         decisions.clear();
-        if (GOOGLE_ENABLED) await chrome.identity.clearAllCachedAuthTokens();
+        await disconnect();
         delete job.account;
         consent = false;
         break;
@@ -1002,14 +1089,18 @@ app.onclick = (e) => {
       case "applied": {
         let playlistId: string | undefined;
         if (id === "applied" && job.pending?.create) {
-          const url = new URL(existing);
-          if (
-            !["www.youtube.com", "music.youtube.com", "youtube.com"].includes(
-              url.hostname,
+          if (apple()) {
+            playlistId = existing.trim();
+          } else {
+            const url = new URL(existing);
+            if (
+              !["www.youtube.com", "music.youtube.com", "youtube.com"].includes(
+                url.hostname,
+              )
             )
-          )
-            throw Error("Use a YouTube playlist link.");
-          playlistId = url.searchParams.get("list") || "";
+              throw Error("Use a YouTube playlist link.");
+            playlistId = url.searchParams.get("list") || "";
+          }
           if (!playlistId || Object.values(job.targets).includes(playlistId))
             throw Error("Choose a different playlist.");
           const dest = await destination();
@@ -1090,6 +1181,13 @@ if (WEB_GUIDE && (!navigator.locks || !globalThis.crypto?.subtle)) {
       try {
         state = (await restore()) || fresh();
         migrate(state.job);
+        if (apple() && !hasWrites() && !state.finished) {
+          delete state.job.account;
+          if (state.step === 4) state.step = 3;
+        }
+        if (apple() && hasWrites() && !state.finished)
+          warning =
+            "Apple Music session ended. Check your library before starting another transfer.";
         if (state.library) migrate({ ...state.job, source: state.library });
         if (state.library && hasWrites()) {
           state.chosen = state.job.source.map((_, i) => i);

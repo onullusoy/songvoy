@@ -30,7 +30,9 @@ You can set `CHROMIUM` to an extension-capable browser binary. The tests use iso
 
 ## GitHub Pages
 
-Run `npm run build:pages` and `npm run test:pages` to build and exercise the install-free guide under the project URL. The test serves the exact local files through Playwright interception. The build ignores local OAuth settings. Keep the web guide isolated from Chrome identities, host permissions and the development preview.
+Run `npm run build:pages` and `npm run test:pages` to build and exercise the install-free guide under the project URL. The test serves the exact local files through Playwright interception. Set only a public Web application client ID in `GOOGLE_WEB_CLIENT_ID` in the ignored local environment file. Register the exact JavaScript origin in Google Cloud, without a path. Google Identity Services loads on connection and requests the existing YouTube scope. The access token stays in memory. An unconfigured local build uses the manual guide. Publishing requires a dedicated web client. Chrome identities and credentials never go into the site.
+
+Run `npm run test:apple-web` for the isolated MusicKit browser fixture. Public builds omit Apple authorization and network access. Activation would require Apple developer enrollment and a separate, same-origin token issuer at `/api/apple-developer-token` returning a short-lived, origin-bound developer token as `developerToken`. Never bundle a signing key. The adapter binds writes to one authorization session and requires the tab to remain open. After a reload, check any partial playlists in the library before starting again.
 
 For an approved publication run `npm run publish:pages -- "$(git rev-parse HEAD)"` from clean, up-to-date main. The publisher builds and verifies the guide before pushing only the allowlisted static files to the deployment branch. GitHub Pages serves the root of `gh-pages`. After deployment, run `npm run test:pages -- --live` and compare public assets to the build. Do not publish the entire dist directory.
 

@@ -1,6 +1,6 @@
 {
   "name": "songvoy",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
     "test:package": "node scripts/check-package.mjs",
     "build:pages": "node scripts/build-pages.mjs",
     "publish:pages": "bash scripts/publish-pages.sh",
+    "test:apple-web": "node scripts/build-pages.mjs --fixture && node scripts/check-apple-web.mjs",
     "test:pages": "node scripts/check-pages.mjs",
     "build:github": "node scripts/build.mjs --github",
     "test:github": "node scripts/check-github.mjs",
