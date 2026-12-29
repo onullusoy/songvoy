@@ -1,4 +1,32 @@
-# SongVoy development notes
+# Developing SongVoy
+
+## Build from source
+
+Use Node.js 22.23+ and npm.
+
+```sh
+npm ci
+npm run build:github
+```
+
+Load `dist/github/extension` unpacked or use `dist/github/songvoy-chrome.zip`. The GitHub build ignores local OAuth settings. To check a downloaded release on Linux, put the ZIP and SHA256SUMS in the same directory and run `sha256sum --check SHA256SUMS`.
+
+### Tests
+
+```sh
+npm run typecheck
+npm test
+npx playwright install chromium
+npm run build:github
+npm run test:github
+npm run build
+npm run test:ui
+npm run test:package
+```
+
+You can set `CHROMIUM` to an extension-capable browser binary. The tests use isolated profiles, synthetic exports and intercepted requests. No live account or credentials are required.
+
+`npm run build` creates a local extension in `dist/extension`, a standalone preview in `dist/web` and a separate store draft. These outputs are for development. Use the dedicated release commands for distribution.
 
 ## Distribution
 
@@ -27,3 +55,7 @@ For a lost creation response, check the selected channel and enter the URL of th
 ## Future store distribution
 
 Store drafts and GitHub builds are separate. Before releasing an automated build, validate the final extension ID, configure the corresponding OAuth registration, verify Google access and capacity, and test the actual package. Prepare public privacy and support pages and updated screenshots. Store submission and publication are deferred.
+
+## Contributing
+
+Use fictional examples in tests and bug reports. Never attach account exports, tokens, private playlist links or identifiable screenshots. For reproducible issues, include your Chrome version, steps and expected result.

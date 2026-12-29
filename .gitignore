@@ -8,3 +8,6 @@ test-results/
 *.zip
 *.csv
 *.log
+
+# Local project tracker
+/TODO.md
