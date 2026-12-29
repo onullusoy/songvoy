@@ -18,6 +18,14 @@ import {
 } from "./transfer.ts";
 import { spotify, type SpotifyAccount } from "./spotify.ts";
 import { authorizeSpotify } from "./spotify-auth.ts";
+import {
+  guidePosition,
+  markTrack,
+  musicSearch,
+  revisitSkipped,
+  undoMark,
+  type Guide,
+} from "./guide.ts";
 import { report } from "./report.ts";
 import { youtube, DetailsUnavailable } from "./youtube.ts";
 import { restore, save } from "./storage.ts";
@@ -30,6 +38,7 @@ type State = {
   spotify?: SpotifyAccount;
   job: Transfer;
   finished?: boolean;
+  guide?: Guide;
 };
 const fresh = (): State => ({
   step: 1,
@@ -51,7 +60,10 @@ const esc = (x: string) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+declare const GOOGLE_ENABLED: boolean;
+declare const GUIDE_ONLY: boolean;
 const ready = () =>
+  GOOGLE_ENABLED &&
   !!globalThis.chrome?.runtime?.getManifest?.().oauth2?.client_id &&
   !!chrome.identity?.getAuthToken;
 async function token(interactive = false) {
@@ -93,7 +105,9 @@ function hasWrites() {
 function download() {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
-    new Blob(["\ufeff", report(state.job)], { type: "text/csv;charset=utf-8" }),
+    new Blob(["\ufeff", report(state.job, state.guide)], {
+      type: "text/csv;charset=utf-8",
+    }),
   );
   a.download = "songvoy-report.csv";
   a.click();
@@ -102,8 +116,11 @@ function download() {
 
 // A single token binds the whole write session to the channel we verify.
 async function destination() {
-  const access = await token(true);
-  return youtube(async () => access, invalidate);
+  if (GOOGLE_ENABLED) {
+    const access = await token(true);
+    return youtube(async () => access, invalidate);
+  }
+  throw Error("Google access is disabled in this build.");
 }
 const persist = () => save(state.step === 1 ? null : state);
 const logo =
@@ -161,7 +178,7 @@ function importView() {
   <label class="drop ${source ? "" : "file-first"}" id="drop"><input id="files" type="file" accept=".zip,.json" multiple ${busy ? "disabled" : ""}>
   <strong>Import files</strong><small>Choose or drop your ZIP or playlist and library JSON files</small></label>
   <p>Need your files? Request <strong>Account data</strong> in <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify privacy settings ↗</a>. When it arrives, import the ZIP without extracting it.</p>
-  <p>Your archive and saved progress stay on this device.</p>
+  <p>${ready() ? "Your archive and saved progress stay on this device." : "Open one search at a time and add songs yourself in YouTube Music. SongVoy keeps your place on this device."}</p>
   ${ticket('<div class="tools">' + link("demo", "Try sample") + "<small>No sign-in needed</small></div>")}`;
 }
 function quantity(n: number, noun: string, plural = noun + "s") {
@@ -173,6 +190,7 @@ function allChosen() {
 function chooseView() {
   const { job, chosen } = state,
     picks = job.source.filter((_, i) => chosen.includes(i));
+  const automatic = ready() || (state.demo && !GUIDE_ONLY);
   const size = (l: Collection) =>
     l.loaded === false ? l.size : l.tracks.length;
   const count = picks.reduce((n, l) => n + (size(l) || 0), 0);
@@ -182,7 +200,7 @@ function chooseView() {
  <div class="tools">${job.source.some((l, i) => !l.liked && !started(job, i)) ? link("all", allChosen() ? "Clear playlists" : "Select all") : ""}<small>${quantity(job.source.length, "collection")}</small></div>
  <div class="lists">${job.source.map((l, i) => `<label class="row"><input type="checkbox" data-list="${i}" ${chosen.includes(i) ? "checked" : ""} ${busy || started(job, i) ? "disabled" : ""}>${icon(i, l.liked)}<span>${esc(l.name)}${l.liked ? "<small>Optional YouTube likes</small>" : ""}</span><small>${started(job, i) ? "Locked" : (size(l) ?? "Opt in")}</small></label>`).join("")}</div>
  ${skipped ? "<p>" + skipped + " items skipped at import.</p>" : ""}
- ${ticket('<div class="tools"><span>' + picks.length + " selected</span><span>" + quantity(count, "track") + (picks.some((l) => l.liked && size(l) === undefined) ? " + likes" : "") + "</span></div>" + action("review", "Review matches", !picks.length))}`;
+ ${ticket('<div class="tools"><span>' + picks.length + " selected</span><span>" + quantity(count, "track") + (picks.some((l) => l.liked && size(l) === undefined) ? " + likes" : "") + "</span></div>" + action("review", automatic ? "Review matches" : "Start guide", !picks.length) + (automatic && !state.demo && !hasWrites() && count ? link("guide", "Manual guide") : ""))}`;
 }
 function selectedLists() {
   return state.job.source.filter((_, i) => included(state.job, i));
@@ -269,6 +287,35 @@ function summary() {
 function finishedBatch() {
   const { remaining, waiting, undecided, verify } = summary();
   return !(remaining || waiting || undecided || verify);
+}
+function guideView(guide: Guide) {
+  const lists = selectedLists();
+  const { added, skipped, total, current } = guidePosition(lists, guide);
+  const undo = guide.history.length ? link("undo-mark", "Undo last") : "";
+  const tools =
+    '<div class="tools">' + undo + link("report", "Download CSV") + "</div>";
+  const counts = `<div class="tools"><small>${added} marked done · ${skipped} skipped</small><small>${total - added - skipped} left</small></div>`;
+  if (!current)
+    return `<h1>Guide complete.</h1>${route}${counts}
+      <p>${state.demo ? "Sample complete. No changes were made." : "These are your own marks. Check your playlists and likes in YouTube Music. SongVoy cannot verify changes in another tab."}</p>
+      ${ticket((skipped ? action("revisit", "Review skipped") : "") + tools)}`;
+  const { list, i, offset } = current;
+  const song = list.tracks[offset];
+  const instruction = list.liked
+    ? "Like the recording you want in YouTube Music, then return here."
+    : "Add the recording to this playlist in YouTube Music, then return here. Choose Private if you create it.";
+  return `<h1>One song at a time.</h1>${counts}
+    <div class="row">${icon(i, list.liked)}<span>${esc(list.name)}<small>Collection ${i + 1} of ${lists.length}</small></span><small>${offset + 1} / ${list.tracks.length}</small></div>
+    <div class="match guide-song" aria-live="polite"><strong>${esc(song.title)}</strong><small>${esc(song.artist)}${song.album ? " · " + esc(song.album) : ""}</small></div>
+    ${
+      state.demo
+        ? "<p>Sample only. In a real import, Search music opens YouTube Music in a new tab. Practice marking this song or skipping it.</p>" +
+          action("guide-done", "Mark done")
+        : `<p>${instruction} Only the artist and title go into the search.</p>
+      <a class="primary" href="${esc(musicSearch(song))}" target="_blank" rel="noreferrer">Search music<span aria-hidden="true">↗</span></a>`
+    }
+    <div class="tools">${link("guide-skip", "Skip")}${state.demo ? "" : link("guide-done", "Mark done")}</div>
+    ${ticket(tools)}`;
 }
 function reviewView() {
   const { job, demo } = state,
@@ -399,14 +446,15 @@ function draw() {
     !state.job.pending &&
     !state.job.rejected &&
     !state.finished &&
+    !state.guide?.history.length &&
     !(state.step === 2 && hasWrites());
-  const main = [importView, chooseView, reviewView, transferView][
-    state.step - 1
-  ]();
+  const main = state.guide
+    ? guideView(state.guide)
+    : [importView, chooseView, reviewView, transferView][state.step - 1]();
   app.innerHTML = `<article><header>${logo}SongVoy<small>${state.demo ? "SAMPLE · " : ""}0${state.step} / 04</small></header>
  <div class="progress">${[1, 2, 3, 4].map((n) => '<i class="' + (n <= state.step ? "lit" : "") + '"></i>').join("")}</div>
  ${warning ? '<p role="alert">' + esc(warning) + "</p>" : ""}
- ${state.job.quota && !warning ? '<p class="notice">' + esc(state.job.quota) + "</p>" : ""}
+ ${state.job.quota && !state.guide && !warning ? '<p class="notice">' + esc(state.job.quota) + "</p>" : ""}
  ${busy ? '<div class="tools" role="status">' + esc(progress || "Working…") + '  <button class="link" data-act="pause">Pause</button></div>' : ""}
  ${main}</article>
  <footer>${back ? link("back", "← Back") : "<span>Runs on this device</span>"}${state.step > 1 ? (state.spotify && spotifyActive ? link("disconnect", "Disconnect Spotify") : "") + link("reset", "Clear data") : ""}<a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a></footer>`;
@@ -537,7 +585,7 @@ app.onclick = (e) => {
       case "reset":
         source?.disconnect();
         spotifyActive = false;
-        if (!state.demo && ready())
+        if (GOOGLE_ENABLED && !state.demo && ready())
           await chrome.identity.clearAllCachedAuthTokens().catch(() => {});
         state = fresh();
         page = 0;
@@ -564,6 +612,20 @@ app.onclick = (e) => {
         );
         break;
       }
+      case "guide-done":
+      case "guide-skip":
+      case "undo-mark":
+      case "revisit": {
+        const guide = state.guide;
+        if (!guide) return;
+        const lists = selectedLists();
+        if (id === "undo-mark") undoMark(guide);
+        else if (id === "revisit") revisitSkipped(guide);
+        else markTrack(lists, guide, id === "guide-done" ? "added" : "skipped");
+        state.step = guidePosition(lists, guide).current ? 3 : 4;
+        break;
+      }
+      case "guide":
       case "review": {
         if (state.spotify) {
           const selected = job.source.flatMap((l, i) =>
@@ -593,7 +655,14 @@ app.onclick = (e) => {
         );
         if (!tracks().length)
           throw Error("No playable songs selected. Choose another playlist.");
-        if (state.demo)
+        if (
+          (GUIDE_ONLY || !state.demo) &&
+          !hasWrites() &&
+          (id === "guide" || !ready())
+        ) {
+          state.guide = { marks: [], history: [] };
+        }
+        if (state.demo && !state.guide)
           for (const t of tracks())
             job.matches[key(t)] ??= suggest(t, [
               { id: key(t), title: t.title, channel: t.artist },
@@ -604,6 +673,8 @@ app.onclick = (e) => {
         break;
       }
       case "back":
+        if (state.guide?.history.length) return;
+        delete state.guide;
         if (state.step === 2) {
           source?.disconnect();
           state = fresh();
@@ -623,7 +694,7 @@ app.onclick = (e) => {
         break;
       case "switch":
         if (hasWrites()) return;
-        await chrome.identity.clearAllCachedAuthTokens();
+        if (GOOGLE_ENABLED) await chrome.identity.clearAllCachedAuthTokens();
         delete job.account;
         consent = false;
         break;

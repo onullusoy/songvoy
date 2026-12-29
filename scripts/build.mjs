@@ -5,16 +5,25 @@ import { zipSync } from "fflate";
 import { createHash } from "node:crypto";
 
 const fixture = process.argv.includes("--fixture");
-if (!fixture && existsSync(".env.local")) process.loadEnvFile(".env.local");
+const github = process.argv.includes("--github");
+if (github && fixture) throw Error("Cannot distribute test fixtures");
+if (!github && !fixture && existsSync(".env.local"))
+  process.loadEnvFile(".env.local");
 const client = fixture
   ? "123-fixture.apps.googleusercontent.com"
-  : process.env.GOOGLE_CHROME_CLIENT_ID;
-const spotify = fixture ? "a".repeat(32) : process.env.SPOTIFY_CLIENT_ID || "";
+  : github
+    ? undefined
+    : process.env.GOOGLE_CHROME_CLIENT_ID;
+const spotify = fixture
+  ? "a".repeat(32)
+  : github
+    ? ""
+    : process.env.SPOTIFY_CLIENT_ID || "";
 if (client && !/^\d+-[a-z0-9_-]+\.apps\.googleusercontent\.com$/.test(client))
   throw Error("Invalid Chrome client ID");
 if (spotify && !/^[a-f0-9]{32}$/i.test(spotify))
   throw Error("Invalid Spotify client ID");
-const root = fixture ? "artifacts/fixture/" : "dist/";
+const root = fixture ? "artifacts/fixture/" : github ? "dist/github/" : "dist/";
 const dir = root + "extension/";
 await mkdir(dir + "icons", { recursive: true });
 const key = (await readFile("extension/public-key.txt", "utf8")).trim();
@@ -25,17 +34,21 @@ const id = createHash("sha256")
   .replace(/./g, (c) => String.fromCharCode(97 + parseInt(c, 16)));
 if (id !== "bbblfhbmiagjhifglgckddiejejbkoge")
   throw Error("Unexpected development extension ID");
-const compile = (outfile, publicId) =>
+const compile = (outfile, publicId, google = false) =>
   build({
     entryPoints: ["src/app.ts"],
     bundle: true,
     outfile,
     target: "chrome120",
-    define: { SPOTIFY_CLIENT_ID: JSON.stringify(publicId) },
+    define: {
+      GUIDE_ONLY: JSON.stringify(github),
+      GOOGLE_ENABLED: JSON.stringify(google),
+      SPOTIFY_CLIENT_ID: JSON.stringify(publicId),
+    },
     minify: true,
     legalComments: "inline",
   });
-await compile(dir + "app.js", spotify);
+await compile(dir + "app.js", spotify, !!client);
 const icons = Object.fromEntries(
   [16, 32, 48, 128].map((n) => [n, "icons/" + n + ".png"]),
 );
@@ -54,8 +67,9 @@ const manifest = {
   minimum_chrome_version: "120",
   name: "SongVoy",
   version: JSON.parse(await readFile("package.json", "utf8")).version,
-  description:
-    "Move your own Spotify playlists to private YouTube playlists. Review matches and choose whether to transfer likes.",
+  description: !client
+    ? "Open your Spotify export locally and follow a song-by-song guide to rebuild your playlists in YouTube Music."
+    : "Move your own Spotify playlists to private YouTube playlists. Review matches and choose whether to transfer likes.",
   icons,
   action: { default_title: "Open SongVoy", default_icon: icons },
   background: { service_worker: "background.js" },
@@ -82,8 +96,12 @@ const manifest = {
 };
 await writeFile(
   dir + "manifest.json",
-  JSON.stringify({ ...manifest, key }, null, 2),
+  JSON.stringify(github ? manifest : { ...manifest, key }, null, 2),
 );
+if (github) {
+  await copyFile("LICENSE", dir + "LICENSE");
+  assets.push("LICENSE");
+}
 if (!fixture) {
   const files = Object.fromEntries(
     await Promise.all(
@@ -104,20 +122,31 @@ if (!fixture) {
         { mtime: new Date(2020, 0, 1) },
       ),
     );
-  await pack("songvoy.zip", { ...manifest, key });
-  await pack("songvoy-store.zip", manifest);
-  await mkdir(root + "web", { recursive: true });
-  await compile(root + "web/app.js", "");
-  for (const file of [...pages, "fflate-license.txt"])
-    await copyFile(dir + file, root + "web/" + file);
+  if (github) {
+    const name = "songvoy-chrome.zip";
+    await pack(name, manifest);
+    const digest = createHash("sha256")
+      .update(await readFile(root + name))
+      .digest("hex");
+    await writeFile(root + "SHA256SUMS", digest + "  " + name + "\n");
+    console.log("Manual guide · " + root + name);
+  } else {
+    await pack("songvoy.zip", { ...manifest, key });
+    await pack("songvoy-store.zip", manifest);
+    await mkdir(root + "web", { recursive: true });
+    await compile(root + "web/app.js", "");
+    for (const file of [...pages, "fflate-license.txt"])
+      await copyFile(dir + file, root + "web/" + file);
+  }
 }
-console.log(
-  fixture
-    ? "Isolated fixture build"
-    : "Google " +
-        (client ? "enabled" : "disabled") +
-        " · Spotify " +
-        (spotify ? "enabled" : "disabled") +
-        " · development ID " +
-        id,
-);
+if (!github)
+  console.log(
+    fixture
+      ? "Isolated fixture build"
+      : "Google " +
+          (client ? "enabled" : "disabled") +
+          " · Spotify " +
+          (spotify ? "enabled" : "disabled") +
+          " · development ID " +
+          id,
+  );

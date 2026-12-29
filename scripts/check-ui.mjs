@@ -159,15 +159,15 @@ try {
   });
   await page.getByText("<b>Test</b>").waitFor();
   await click("review");
-  await page.getByText("Connect Google").waitFor();
+  await page.locator('[data-act="connect"], [data-act="guide-done"]').waitFor();
   await page.locator("[role=status]").waitFor({ state: "hidden" });
   await page.reload();
-  await page.getByText("Connect Google").waitFor();
+  await page.locator('[data-act="connect"], [data-act="guide-done"]').waitFor();
   await click("back");
   await page.getByText("<b>Test</b>").waitFor();
   await click("review");
-  await page.getByText("Connect Google").waitFor();
-  if (await page.locator('[data-act="connect"]').isEnabled()) {
+  await page.locator('[data-act="connect"], [data-act="guide-done"]').waitFor();
+  if (await page.locator('[data-act="connect"]').count()) {
     // All identity and HTTP calls below run against in-memory fixtures.
     const writes = [];
     await page.route("https://youtube.googleapis.com/**", async (route) => {
@@ -285,15 +285,13 @@ try {
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
   await page.goto(new URL("../dist/web/index.html", import.meta.url).href);
-  await page
-    .locator("#files")
-    .setInputFiles({
-      name: "YourLibrary.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(
-        JSON.stringify({ tracks: [{ artist: "Sample", track: "Song" }] }),
-      ),
-    });
+  await page.locator("#files").setInputFiles({
+    name: "YourLibrary.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({ tracks: [{ artist: "Sample", track: "Song" }] }),
+    ),
+  });
   await page.getByText("Liked Songs", { exact: false }).first().waitFor();
   assert(!(await page.locator("[data-list]").isChecked()));
   await page.locator('[data-act="back"]').click();

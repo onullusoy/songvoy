@@ -155,8 +155,10 @@ try {
           .locator("input")
           .isChecked()),
       );
-      await page.getByText("Review matches").click();
-      await page.getByText("Connect Google").waitFor();
+      await page.locator('[data-act="review"]').click();
+      await page
+        .getByText(store.oauth2 ? "Connect Google" : "Mark done")
+        .waitFor();
       await page.locator('[data-act="back"]').click();
       await page.locator('[data-act="back"]').click();
       assert.deepEqual(requests, []);

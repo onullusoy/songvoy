@@ -1,4 +1,5 @@
 import { included, isSkipped, key, type Transfer } from "./transfer.ts";
+import { musicSearch, type Guide } from "./guide.ts";
 
 function cell(text: string) {
   const safe = /^[\s\u0000-\u001f]*[=+@\-＝＋＠－]|^[\r\n\t]/u.test(text)
@@ -7,7 +8,8 @@ function cell(text: string) {
   return '"' + safe.replaceAll('"', '""') + '"';
 }
 
-export function report(job: Transfer) {
+export function report(job: Transfer, guide?: Guide) {
+  let position = 0;
   const rows = [
     [
       "Playlist",
@@ -29,7 +31,8 @@ export function report(job: Transfer) {
         encodeURIComponent(job.targets[i])
       : "";
     list.tracks.forEach((track, j) => {
-      const match = job.matches[key(track)],
+      const mark = guide?.marks[position++];
+      const match = guide ? undefined : job.matches[key(track)],
         id = match?.selected;
       const duplicate = list.liked && id && seen.has(id);
       const status = !match
@@ -65,12 +68,20 @@ export function report(job: Transfer) {
         String(j + 1),
         track.artist,
         track.title,
-        status,
+        guide
+          ? mark === "added"
+            ? "Marked done"
+            : mark === "skipped"
+              ? "Skipped"
+              : "Waiting"
+          : status,
         source ? "https://open.spotify.com/track/" + source[1] : "",
-        id
-          ? "https://www.youtube.com/watch?v=" + encodeURIComponent(id)
-          : "https://www.youtube.com/results?search_query=" +
-            encodeURIComponent(track.artist + " " + track.title),
+        guide
+          ? musicSearch(track)
+          : id
+            ? "https://www.youtube.com/watch?v=" + encodeURIComponent(id)
+            : "https://www.youtube.com/results?search_query=" +
+              encodeURIComponent(track.artist + " " + track.title),
         target,
       ]);
     });
