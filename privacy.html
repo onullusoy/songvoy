@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Privacy · SongVoy web guide</title>
+    <link rel="icon" href="icon.png" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <main class="privacy">
+      <article>
+        <header><a href="./">SongVoy</a><small>Web guide</small></header>
+        <h1>Privacy</h1>
+        <p>
+          GitHub Pages serves this site and receives normal page requests.
+          SongVoy runs in your browser without analytics or an upload service.
+        </p>
+        <h2>Your Spotify export</h2>
+        <p>
+          SongVoy reads your ZIP or JSON file locally. It does not upload the
+          archive or sign you in to Spotify or Google.
+        </p>
+        <h2>YouTube Music</h2>
+        <p>
+          Choosing Search music opens YouTube Music in a new tab. Your search
+          sends the artist and track title to Google and can appear in browser
+          history. You decide what to save or like there. SongVoy cannot see the
+          other tab or change your account.
+        </p>
+        <h2>Saved progress</h2>
+        <p>
+          One job, including imported playlist and track details, is saved in
+          this browser using encrypted IndexedDB. The key stays in the same
+          profile. Anyone using that profile can reopen the guide. Pages hosted
+          on the same origin share browser storage. Avoid importing personal
+          data on shared devices.
+        </p>
+        <p>
+          Choose Clear data to remove the job. The guide also removes it when
+          opened after more than 28 days of inactivity. Clearing site data can
+          erase progress. Downloaded reports and changes you make on YouTube
+          stay separate.
+        </p>
+        <p>
+          Read the
+          <a
+            href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+            rel="noreferrer"
+            >GitHub privacy statement</a
+          >
+          and the
+          <a href="https://policies.google.com/privacy" rel="noreferrer"
+            >Google privacy policy</a
+          >.
+        </p>
+      </article>
+    </main>
+  </body>
+</html>
