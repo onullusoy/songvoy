@@ -65,7 +65,16 @@ const icons = Object.fromEntries(
 );
 const pages = ["index.html", "app.css", "privacy.html"];
 const assets = [...pages, "background.js", ...Object.values(icons)];
-for (const file of assets) await copyFile("extension/" + file, dir + file);
+for (const file of assets) {
+  if (file === "app.css") {
+    const styles = await Promise.all(
+      ["app.css", "review.css"].map((name) =>
+        readFile("extension/" + name, "utf8"),
+      ),
+    );
+    await writeFile(dir + file, styles.join("\n"));
+  } else await copyFile("extension/" + file, dir + file);
+}
 await copyFile("node_modules/fflate/LICENSE", dir + "fflate-license.txt");
 const hosts = [
   ...(client ? ["https://youtube.googleapis.com"] : []),

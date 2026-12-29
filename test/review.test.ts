@@ -221,3 +221,45 @@ test("preserves search candidates for manual review if details quota stops", asy
     (e) => e instanceof DetailsUnavailable && e.choices[0].id === "x",
   );
 });
+
+test("pause interrupts YouTube reads without cancelling an issued write", async (t) => {
+  const pause = new AbortController();
+  const api = youtube(async () => "demo", undefined, pause.signal);
+  let count = 0;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, opts: RequestInit) => {
+      count++;
+      if (opts.method === "POST") {
+        pause.abort();
+        assert.equal(opts.signal?.aborted, false);
+        return Response.json({ id: "created" });
+      }
+      throw Error("Unexpected request");
+    },
+  );
+  assert.equal(await api.create("Demo"), "created");
+  await assert.rejects(api.search(t1), { name: "AbortError" });
+  assert.equal(count, 1);
+});
+
+test("a write timeout keeps the unresolved checkpoint and never retries automatically", async (t) => {
+  const { job, api } = setup();
+  let attempts = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    attempts++;
+    throw new DOMException("Test timeout", "TimeoutError");
+  });
+  api.append = youtube(async () => "demo").append;
+  await assert.rejects(
+    run(job, api, noop, () => false),
+    /did not confirm/,
+  );
+  assert.deepEqual(job.pending, { list: 0, index: 0, create: false });
+  await assert.rejects(
+    run(job, api, noop, () => false),
+    /unconfirmed/,
+  );
+  assert.equal(attempts, 1);
+});

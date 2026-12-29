@@ -6,10 +6,16 @@
 
 | Version | Who can use it | How it works |
 | --- | --- | --- |
-| **[Automatic beta ↓](https://github.com/onullusoy/songvoy/releases/download/v0.5.0-beta.1/songvoy-automatic.zip)** | Approved Google testers | Matches songs and creates private YouTube playlists after your approval. |
+| **[Automatic beta ↓](https://github.com/onullusoy/songvoy/releases/download/v0.6.0-beta.1/songvoy-automatic.zip)** | Approved Google testers | Matches songs and creates private YouTube playlists after your approval. |
 | [Manual guide ↓](https://github.com/onullusoy/songvoy/releases/latest/download/songvoy-chrome.zip) | Everyone | Opens a search for each song. You add tracks yourself and SongVoy saves your place. |
 
 Extract the **extension ZIP** to a folder you can keep. In Chrome 120+, open `chrome://extensions`, enable **Developer mode**, then choose **Load unpacked** and select the folder containing `manifest.json`. Open SongVoy and choose **Try sample** for an offline walkthrough.
+
+## Find the right playlists
+
+Press **/** to search by playlist, track, artist or album. Search respects accents and also works without them. Sort by size or name, or show only selected lists. **Only results** selects all matching playlists across pages, leaving likes and locked lists untouched.
+
+**Preview tracks** shows the order, repeated entries and the number of unique tracks before you connect. Toggle **Repeated only** to see where each copy appears. Searching and previewing your archive happen locally.
 
 ## Automatic transfer
 
@@ -22,7 +28,9 @@ Extract the **extension ZIP** to a folder you can keep. In Chrome 120+, open `ch
   <img src="docs/approval.png" width="340" alt="Confirming three private playlists, 26 entries and zero likes before transfer">
 </p>
 
-Keep the tab open during transfer. If the shared [YouTube quota](https://developers.google.com/youtube/data/determine_quota_cost) runs out, resume in the same Chrome profile after it resets. Only [tracks YouTube recognizes as music](https://support.google.com/youtubemusic/answer/7205933) appear in YouTube Music.
+Use **Show tracks** to jump to uncertain matches. Compare versions, channel names, lengths and albums when available. Expand a repeated track to see which lists share your choice. **Undo** and **Redo** cover the last 20 local review edits, including a bulk skip. Use Ctrl+Z or Cmd+Z and add Shift to redo. Changing the playlist selection, switching accounts, reloading or starting a transfer clears this history. Saved choices remain when you reload.
+
+Keep the tab open during transfer. **Pause** cancels a read and lets an in-flight write finish. If YouTube does not confirm a write, check the destination before retrying. If the shared [YouTube quota](https://developers.google.com/youtube/data/determine_quota_cost) runs out, resume in the same Chrome profile after it resets. Only [tracks YouTube recognizes as music](https://support.google.com/youtubemusic/answer/7205933) appear in YouTube Music.
 
 <details>
 <summary>Using the manual guide</summary>

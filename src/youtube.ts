@@ -15,6 +15,7 @@ function plain(value: string) {
 export function youtube(
   authorize: () => Promise<string>,
   invalidate?: (token: string) => Promise<void>,
+  pause?: AbortSignal,
 ): Destination & {
   checkTarget(id: string, channel: string, title: string): Promise<void>;
 } {
@@ -26,58 +27,83 @@ export function youtube(
     const token = await authorize().catch(() => {
       throw new RejectedWrite("Reconnect Google to continue.");
     });
-    const res = await fetch(
-      "https://youtube.googleapis.com/youtube/v3/" +
-        path +
-        "?" +
-        new URLSearchParams(params),
-      {
-        method: body === undefined ? "GET" : "POST",
-        headers: {
-          Authorization: "Bearer " + token,
-          "Content-Type": "application/json",
+    // Pause cancels reads immediately. An in-flight write may already have
+    // committed remotely, so let it settle or leave the checkpoint pending.
+    const read = body === undefined;
+    const timeout = AbortSignal.timeout(read ? 30000 : 60000);
+    const signal = read && pause ? AbortSignal.any([pause, timeout]) : timeout;
+    try {
+      signal.throwIfAborted();
+      const res = await fetch(
+        "https://youtube.googleapis.com/youtube/v3/" +
+          path +
+          "?" +
+          new URLSearchParams(params),
+        {
+          method: read ? "GET" : "POST",
+          signal,
+          headers: {
+            Authorization: "Bearer " + token,
+            "Content-Type": "application/json",
+          },
+          redirect: "error",
+          credentials: "omit",
+          cache: "no-store",
+          body: body ? JSON.stringify(body) : undefined,
         },
-        redirect: "error",
-        credentials: "omit",
-        cache: "no-store",
-        body: body ? JSON.stringify(body) : undefined,
-      },
-    );
-    if (!res.ok) {
-      const reason = (await res.json().catch(() => null))?.error?.errors?.[0]
-        ?.reason;
-      const ErrorType =
-        res.status >= 400 && res.status < 500 && res.status !== 408
-          ? RejectedWrite
-          : Error;
-      if (res.status === 429 || /quota|limit/i.test(reason || ""))
-        throw new ErrorType(
-          "YouTube limit reached. Progress saved. Try again later.",
-        );
-      if (res.status === 401) {
-        await invalidate?.(token).catch(() => {});
-        throw new RejectedWrite(
-          "Google access expired. Reconnect and try again.",
-        );
-      }
-      if (
-        body !== undefined &&
-        [400, 403, 404, 409].includes(res.status) &&
-        !["insufficientPermissions", "accessNotConfigured"].includes(reason)
-      ) {
-        throw new ItemRejected(
-          "YouTube declined this change (" +
-            res.status +
-            "). Retry or skip it.",
-        );
-      }
-      throw new ErrorType(
-        "YouTube request failed (" +
-          res.status +
-          "). Check your channel and permissions.",
       );
+      if (!res.ok) {
+        const reason = (await res.json().catch(() => null))?.error?.errors?.[0]
+          ?.reason;
+        const ErrorType =
+          res.status >= 400 && res.status < 500 && res.status !== 408
+            ? RejectedWrite
+            : Error;
+        if (res.status === 429 || /quota|limit/i.test(reason || ""))
+          throw new ErrorType(
+            "YouTube limit reached. Progress saved. Try again later.",
+          );
+        if (res.status === 401) {
+          await invalidate?.(token).catch(() => {});
+          throw new RejectedWrite(
+            "Google access expired. Reconnect and try again.",
+          );
+        }
+        if (
+          body !== undefined &&
+          [400, 403, 404, 409].includes(res.status) &&
+          !["insufficientPermissions", "accessNotConfigured"].includes(reason)
+        ) {
+          throw new ItemRejected(
+            "YouTube declined this change (" +
+              res.status +
+              "). Retry or skip it.",
+          );
+        }
+        throw new ErrorType(
+          "YouTube request failed (" +
+            res.status +
+            "). Check your channel and permissions.",
+        );
+      }
+      return res.status === 204 ? {} : await res.json();
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "TimeoutError") {
+        throw Error(
+          read
+            ? "YouTube took too long to respond. Try again to continue."
+            : "YouTube did not confirm the change in time. Check the destination before retrying.",
+        );
+      }
+      if (error instanceof TypeError) {
+        throw Error(
+          read
+            ? "Could not reach YouTube. Check your connection and resume."
+            : "Connection lost before confirmation. Check YouTube before retrying.",
+        );
+      }
+      throw error;
     }
-    return res.status === 204 ? {} : await res.json();
   }
   async function checkTarget(id: string, channel: string, title: string) {
     const row = (await request("playlists", { part: "snippet,status", id }))
@@ -156,6 +182,8 @@ export function youtube(
           part: "contentDetails,snippet",
           id: candidates.map((c: { id: string }) => c.id).join(","),
         }).catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === "AbortError")
+            throw error;
           throw new DetailsUnavailable(
             error instanceof Error
               ? error.message

@@ -89,7 +89,7 @@ png(await read("store/promo.png"), 440, 280, true);
 await copyFile("extension/icons/128.png", "dist/store/icon.png");
 await copyFile("store/listing.md", "dist/store/listing.md");
 for (const file of ["privacy.html", "app.css"])
-  await copyFile("extension/" + file, "dist/store/" + file);
+  await copyFile("dist/extension/" + file, "dist/store/" + file);
 await writeFile("dist/SHA256SUMS", digest.join("\n") + "\n");
 console.log(
   "Two MV3 archives match the built files. Icons, four screenshots and promo dimensions passed.",
