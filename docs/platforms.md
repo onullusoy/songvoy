@@ -11,9 +11,9 @@
 
 ## YouTube Music
 
-- **From YouTube Music** · Approved testers can select **Import from account** in the web app, then **Connect YouTube**. This reads playlists owned by the connected channel. For offline import, in [Google Takeout](https://takeout.google.com/), select YouTube and YouTube Music and include playlists and music library songs. Import the ZIP or select the playlist and library CSVs together. SongVoy matches the [playlist video IDs and library metadata](https://developers.google.com/data-portability/schema-reference/youtube) locally. The library appears as a separate list. Deselect it if you only want the playlists.
+- **From YouTube Music** · Select **Import from account** in the web app, then **Connect YouTube**. This reads playlists owned by the connected channel. For offline import, in [Google Takeout](https://takeout.google.com/), select YouTube and YouTube Music and include playlists and music library songs. Import the ZIP or select the playlist and library CSVs together. SongVoy matches the [playlist video IDs and library metadata](https://developers.google.com/data-portability/schema-reference/youtube) locally. The library appears as a separate list. Deselect it if you only want the playlists.
 - **Missing details** · Entries without a matching title and artist keep their original video link. Open them from the guide, or export the CSV, fill in the missing fields and reopen it. Automatic transfer looks up existing YouTube video IDs first. Review any uncertain results.
-- **To YouTube Music** · Start the guide to add songs yourself. Approved Google testers can use the [web beta](https://onullusoy.github.io/songvoy/) or [automatic Chrome beta](../README.md#chrome-extensions) to match and create private YouTube playlists after review.
+- **To YouTube Music** · Start the guide to add songs yourself. For automatic transfer, use the [web beta](https://onullusoy.github.io/songvoy/) or [automatic Chrome beta](../README.md#chrome-extensions) to match and create private YouTube playlists after review. Google may show an unverified app warning. Both versions share a limit of 100 Google users until verification.
 
 ## Deezer and TIDAL
 

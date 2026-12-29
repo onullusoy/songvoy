@@ -2,17 +2,19 @@
 
 ### [Open SongVoy in your browser →](https://onullusoy.github.io/songvoy/)
 
-**Approved Google testers can now transfer directly in the browser.** Import your file, choose playlists and select **Automatic transfer**. Connect Google, check your matches and approve the private playlists. No extension required.
+**Transfer directly in your browser.** Import your file, choose playlists and select **Automatic transfer**. Connect Google, check your matches and approve the private playlists. No extension required.
+
+Google may show an **unverified app** warning. Until Google verifies the YouTube permission, the web app and Chrome beta share a lifetime limit of 100 Google users. No invitation is required.
 
 Everyone can open a file, use **Try sample** or follow the manual guide without signing in.
 
-Choose **Export** to save one playlist as CSV or several as a ZIP. To import your own YouTube playlists, choose **Import from account** and connect YouTube with an approved test account.
+Choose **Export** to save one playlist as CSV or several as a ZIP. To import your own YouTube playlists, choose **Import from account** and connect YouTube.
 
 | Source | Open in SongVoy |
 | --- | --- |
 | Spotify | Account ZIP or playlist and library JSON |
 | Apple Music | Playlist or library XML, tab-separated playlist text |
-| YouTube Music | Direct YouTube connection for testers, or Takeout CSVs and ZIP |
+| YouTube Music | Direct YouTube connection, or Takeout CSVs and ZIP |
 | Deezer and TIDAL | Playlist CSV with title and artist |
 
 [Import and export instructions by service →](docs/platforms.md) · File exports stay on your device. Deezer and TIDAL support local files only.
@@ -21,7 +23,7 @@ Choose **Export** to save one playlist as CSV or several as a ZIP. To import you
 
 | Version | Who can use it | How it works |
 | --- | --- | --- |
-| **[Automatic beta ↓](https://github.com/onullusoy/songvoy/releases/download/v0.8.0-beta.1/songvoy-automatic.zip)** | Approved Google testers | Matches songs and creates private YouTube playlists after your approval. |
+| **[Automatic beta ↓](https://github.com/onullusoy/songvoy/releases/download/v0.8.1-beta.1/songvoy-automatic.zip)** | First 100 Google users across web and Chrome | Matches songs and creates private YouTube playlists after your approval. |
 | [Manual guide ↓](https://github.com/onullusoy/songvoy/releases/latest/download/songvoy-chrome.zip) | Everyone | Opens a search for each song. You add tracks yourself and SongVoy saves your place. |
 
 Extract the **extension ZIP** to a folder you can keep. In Chrome 120+, open `chrome://extensions`, enable **Developer mode**, then choose **Load unpacked** and select the folder containing `manifest.json`. Open SongVoy and choose **Try sample** for an offline walkthrough.
@@ -34,7 +36,7 @@ Press **/** to search by playlist, track, artist or album. Search respects accen
 
 ## Automatic transfer
 
-Use the [web beta](https://onullusoy.github.io/songvoy/) or [automatic Chrome beta](#chrome-extensions) with an approved Google test account. The website and extensions save progress separately.
+Use the [web beta](https://onullusoy.github.io/songvoy/) or [automatic Chrome beta](#chrome-extensions) with a Google account that has a YouTube channel. The website and extensions save progress separately.
 
 1. **Import.** Open a [supported playlist file](docs/platforms.md). SongVoy uses titles and artists or checks existing YouTube video IDs. For Spotify, request **Account data** in [Spotify privacy settings](https://www.spotify.com/account/privacy/) and open the ZIP directly.
 2. **Match.** Choose your playlists in gallery or list view. Select **Automatic transfer** and connect Google. Check the destination channel, then click **Match all**. Review uncertain recordings or skip them together.

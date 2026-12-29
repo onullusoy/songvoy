@@ -98,7 +98,7 @@ async function token(interactive = false) {
     /* Do not expose browser account details. */
   }
   throw Error(
-    "Google access unavailable. Sign in to Chrome with your test account, then reconnect.",
+    "Google access unavailable. Sign in to Chrome with your Google account, then reconnect.",
   );
 }
 const invalidate = async (token: string) => {
@@ -218,10 +218,10 @@ function route() {
 function importView() {
   const mode = WEB_GUIDE
     ? GOOGLE_ENABLED
-      ? "<strong>Web beta</strong> · Transfer to private YouTube playlists with an approved Google test account. Anyone can use the manual guide or export files."
+      ? "<strong>Web beta</strong> · Review matches before creating private YouTube playlists. Google may show an unverified app warning. Access is limited to 100 Google users until verification."
       : "<strong>Web guide</strong> · Export selected playlists or rebuild them in YouTube Music one track at a time. Your files stay in this browser."
     : AUTOMATIC_PREVIEW
-      ? "<strong>Automatic beta</strong> · Only approved Google test accounts can connect. Review matches before SongVoy creates private playlists."
+      ? "<strong>Automatic beta</strong> · Review matches before creating private YouTube playlists. Google may show an unverified app warning. Access is limited to 100 Google users until verification."
       : ready()
         ? "Review matches before SongVoy creates private playlists on your YouTube channel."
         : "<strong>Manual guide</strong> · Export playlists or search YouTube Music one track at a time. SongVoy saves your place.";
@@ -230,13 +230,13 @@ function importView() {
   ${source ? "<p>Read your profile and your own playlists. Liked Songs are read only if you select them. Your Spotify library stays unchanged.</p>" + action("spotify", "Connect Spotify") : ""}
   <label class="drop" id="drop"><input id="files" type="file" accept=".zip,.json,.xml,.csv,.tsv,.txt" multiple ${busy ? "disabled" : ""}>
   <span class="primary">Import files${arrow}</span><small>Choose or drop ZIP, JSON, XML, CSV or text files</small></label>
-  ${WEB_GUIDE && (GOOGLE_ENABLED || APPLE_ENABLED) ? '<details><summary>Import from account</summary><p>Import your own playlists and track details. Only approved testers can connect to YouTube. By connecting, you agree to the <a target="_blank" rel="noreferrer" href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>.</p><div class="tools">' + (GOOGLE_ENABLED ? link("read-youtube", "Connect YouTube") : "") + (APPLE_ENABLED ? link("read-apple", "Connect Apple") : "") + "</div></details>" : ""}
+  ${WEB_GUIDE && (GOOGLE_ENABLED || APPLE_ENABLED) ? '<details><summary>Import from account</summary><p>Import your own playlists and track details. By connecting, you agree to the <a target="_blank" rel="noreferrer" href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>.</p><div class="tools">' + (GOOGLE_ENABLED ? link("read-youtube", "Connect YouTube") : "") + (APPLE_ENABLED ? link("read-apple", "Connect Apple") : "") + "</div></details>" : ""}
   <p>${mode}</p>
   <details><summary>How do I get my files?</summary><p><strong>Spotify</strong> · Request Account data in <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Spotify privacy settings ↗</a>. Import the ZIP as it arrives, or choose your playlist and library JSON files. No Premium needed.</p>
   <p><strong>Apple Music</strong> · On Mac, use File → Library → Export Playlist. Choose XML or Unicode text.</p>
   <p><strong>YouTube Music</strong> · In <a href="https://takeout.google.com/" target="_blank" rel="noreferrer">Google Takeout ↗</a>, include playlists and your music library. Open their ZIP or select the video and library CSV files together.</p>
   <p><strong>Deezer &amp; TIDAL</strong> · Choose playlist CSV files with title and artist columns. See <a href="https://github.com/onullusoy/songvoy/blob/main/docs/platforms.md" target="_blank" rel="noreferrer">file instructions ↗</a> for supported columns and limits.</p></details>
-  ${WEB_GUIDE && !GOOGLE_ENABLED ? '<details><summary>Can I transfer automatically?</summary><p>The <a href="https://github.com/onullusoy/songvoy#chrome-extensions" target="_blank" rel="noreferrer">automatic Chrome beta ↗</a> is available to approved Google testers. It uses separate storage. Start there before importing if you have access.</p></details>' : ""}
+  ${WEB_GUIDE && !GOOGLE_ENABLED ? '<details><summary>Can I transfer automatically?</summary><p>The <a href="https://github.com/onullusoy/songvoy#chrome-extensions" target="_blank" rel="noreferrer">automatic Chrome beta ↗</a> uses separate storage. Google may show an unverified app warning. Access is limited to 100 Google users until verification.</p></details>' : ""}
   ${ticket('<div class="tools">' + link("demo", "Try sample") + "<small>No sign-in needed</small></div>")}`;
 }
 function quantity(n: number, noun: string, plural = noun + "s") {
@@ -592,7 +592,7 @@ function draw(resetScroll = false) {
  ${state.job.quota && !state.guide && !warning ? '<p class="notice">' + esc(state.job.quota) + "</p>" : ""}
  ${busy ? '<div class="tools" role="status"><span data-progress>' + esc(progress || "Working…") + '</span><button class="link" data-act="pause">Pause</button></div>' : ""}
  ${main}</article>
- <footer>${back ? link("back", "← Back") : "<span>Runs on this device</span>"}${state.step > 1 ? (state.spotify && spotifyActive ? link("disconnect", "Disconnect Spotify") : "") + link("reset", "Clear data") : ""}<a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a></footer>`;
+ <footer>${back ? link("back", "← Back") : "<span>Runs on this device</span>"}${state.step > 1 ? (state.spotify && spotifyActive ? link("disconnect", "Disconnect Spotify") : "") + link("reset", "Clear data") : ""}<a href="privacy.html" target="_blank" rel="noreferrer">Privacy policy</a></footer>`;
   const list = document.querySelector(".lists");
   if (changed) {
     window.scrollTo(0, 0);

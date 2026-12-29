@@ -44,7 +44,7 @@ Keep the four-step layout and the local sample. Preserve playlist order, repeate
 
 ## Automatic prerelease
 
-Build with `npm run build:automatic`. This requires the registered public Chrome client ID. The build always disables Spotify OAuth. Run `npm run test:automatic` against the exact ZIP and publish only that ZIP and its matching checksum as a prerelease. Keep the testing restriction prominent. Do not place OAuth secrets in the repository or release.
+Build with `npm run build:automatic`. This requires the registered public Chrome client ID. The build always disables Spotify OAuth. Run `npm run test:automatic` against the exact ZIP and publish only that ZIP and its matching checksum as a prerelease. Disclose the unverified app warning and shared 100-user cap until Google approves the YouTube permission. Do not place OAuth secrets in the repository or release.
 
 ## Optional integrations
 

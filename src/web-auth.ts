@@ -111,7 +111,7 @@ export async function webGoogle(signal: AbortSignal) {
             ) {
               reject(
                 Error(
-                  "YouTube permission was not granted. Use an approved test account and allow playlist access.",
+                  "YouTube permission was not granted. Check your Google account permissions or continue with a file.",
                 ),
               );
               return;

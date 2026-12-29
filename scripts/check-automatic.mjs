@@ -163,7 +163,7 @@ export async function checkAutomatic(page, click, screen, web = false) {
         });
   await mock();
   if (!web)
-    await page.getByText(/Only approved Google test accounts/).waitFor();
+    await page.getByText(/Google may show an unverified app warning/).waitFor();
   await screen("import");
   const zip = zipSync({
     "Playlist1.json": strToU8(
