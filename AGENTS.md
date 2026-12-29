@@ -2,7 +2,7 @@
 
 Open-source Chrome extension for rebuilding personal playlists.
 Git flow: pr
-The default branch is main at https://github.com/onullusoy/songvoy. There is no live server.
+The default branch is main at https://github.com/onullusoy/songvoy. GitHub Pages serves the static web guide from the gh-pages branch at https://onullusoy.github.io/songvoy/. There is no backend.
 
 - Keep src/archive.ts and src/transfer.ts independent of platform authorization.
 - Use only documented provider endpoints. Never package private credentials or personal exports.

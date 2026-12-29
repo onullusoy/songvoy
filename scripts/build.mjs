@@ -51,6 +51,7 @@ const compile = (outfile, publicId, google = false) =>
     outfile,
     target: "chrome120",
     define: {
+      WEB_GUIDE: "false",
       GUIDE_ONLY: JSON.stringify(github),
       AUTOMATIC_PREVIEW: JSON.stringify(automatic),
       GOOGLE_ENABLED: JSON.stringify(google),

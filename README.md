@@ -1,8 +1,10 @@
 ![SongVoy — Spotify to YouTube Music](docs/songvoy.svg)
 
-**Move your Spotify playlists to YouTube Music in desktop Chrome.** Import a Spotify export, review the matches and approve the transfer. SongVoy keeps the track order, including repeats. No Spotify Premium required.
+### [Open SongVoy in your browser →](https://onullusoy.github.io/songvoy/)
 
-## Download
+Open your Spotify ZIP or JSON file, or choose **Try sample**. The web guide runs without installation or sign-in. Your archive stays in your browser. You add tracks yourself in YouTube Music. No Spotify Premium required.
+
+## Chrome extensions
 
 | Version | Who can use it | How it works |
 | --- | --- | --- |
@@ -18,6 +20,8 @@ Press **/** to search by playlist, track, artist or album. Search respects accen
 **Preview tracks** shows the order, repeated entries and the number of unique tracks before you connect. Toggle **Repeated only** to see where each copy appears. Searching and previewing your archive happen locally.
 
 ## Automatic transfer
+
+Use the [automatic Chrome beta](#chrome-extensions) with an approved Google test account. The web guide and extensions save progress separately.
 
 1. **Import.** Request **Account data** in [Spotify privacy settings](https://www.spotify.com/account/privacy/). Open the **Spotify ZIP** directly in SongVoy, or select the playlist and library JSON files.
 2. **Match.** Choose your playlists in gallery or list view. Select **Automatic transfer** and connect Google. Check the destination channel, then click **Match all**. Review uncertain recordings or skip them together.

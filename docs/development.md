@@ -28,6 +28,12 @@ You can set `CHROMIUM` to an extension-capable browser binary. The tests use iso
 
 `npm run build` creates a local extension in `dist/extension`, a standalone preview in `dist/web` and a separate store draft. These outputs are for development. Use the dedicated release commands for distribution.
 
+## GitHub Pages
+
+Run `npm run build:pages` and `npm run test:pages` to build and exercise the install-free guide under the project URL. The test serves the exact local files through Playwright interception. The build ignores local OAuth settings. Keep the web guide isolated from Chrome identities, host permissions and the development preview.
+
+For an approved publication run `npm run publish:pages -- "$(git rev-parse HEAD)"` from clean, up-to-date main. The publisher builds and verifies the guide before pushing only the allowlisted static files to the deployment branch. GitHub Pages serves the root of `gh-pages`. After deployment, run `npm run test:pages -- --live` and compare public assets to the build. Do not publish the entire dist directory.
+
 ## Distribution
 
 The default public artifact is the manual Chrome guide from `npm run build:github`. It reads a Spotify ZIP or JSON file locally. Keep the package independent of provider credentials, browser identity and host permissions. The stable guide and automatic beta use separate Chrome identities. The beta shares the registered Chrome ID with the connected development build. Use a separate profile if you already have that build loaded. Each profile and extension ID has its own progress.
